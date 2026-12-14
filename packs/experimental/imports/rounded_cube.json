@@ -1,0 +1,13 @@
+{
+  "title": "Rounded cube",
+  "size": [
+    30.0,
+    30.0,
+    30.0
+  ],
+  "triangles": 9452,
+  "solid": true,
+  "parts": [],
+  "imported": "2026-12-14 16:54",
+  "source": "STL"
+}

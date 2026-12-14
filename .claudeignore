@@ -1,0 +1,20 @@
+# Claude ignore file (like .gitignore)
+
+# Build outputs
+*.o
+*.exe
+build/
+dist/
+
+# Dependencies
+node_modules/
+venv/
+__pycache__/
+
+# Temporary files
+*.tmp
+*.log
+.DS_Store
+
+# Local settings (keep settings.local.json private)
+.claude/settings.local.json

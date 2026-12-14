@@ -1,0 +1,1580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bespoke 3D</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; --bg:#15171c; --panel:#1a1d23; --line:#2a2d35; --muted:#8a8f9c; --text:#e6e6e6;
+          --accent:#3d5a8a; --accent-bg:#263042; --load:#ff9a3c; --fixed:#9aa3b5; --bad:#f08a7e; --ok:#8fd694; --warn:#f2c94c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 210px 1fr 300px;
+         font: 13px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  aside { overflow: auto; padding: 14px; }
+  #left { border-right: 1px solid var(--line); }
+  #right { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; gap: 16px; }
+  h1 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 14px 0 6px; }
+  h1:first-child { margin-top: 0; }
+  #sections h1:first-child { margin-top: 14px; }
+  h2 { font-size: 14px; margin: 0; }
+  .desc { color: var(--muted); margin-top: 4px; }
+  button.item { display: block; width: 100%; text-align: left; padding: 7px 9px; border-radius: 6px; border: 1px solid transparent;
+                background: none; color: inherit; font: inherit; cursor: pointer; }
+  button.item:hover { background: #20232a; }
+  button.item.active { background: var(--accent-bg); border-color: var(--accent); }
+  section { display: flex; flex-direction: column; gap: 8px; }
+  .param { display: grid; grid-template-columns: 1fr 64px; gap: 2px 8px; align-items: center; }
+  .param label { grid-column: 1 / -1; color: #b8bcc6; display: flex; justify-content: space-between; }
+  .param input[type=range] { width: 100%; }
+  .param.toggle { grid-template-columns: 1fr auto; }
+  .param.toggle label { grid-column: 1; }
+  .switch { width: 64px; padding: 4px 0; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; font: inherit; }
+  .switch[aria-pressed=true] { background: var(--accent-bg); border-color: var(--accent); color: var(--text); }
+  #setup-btn { display: block; width: 100%; text-align: left; margin-bottom: 14px; padding: 8px 10px; border-radius: 6px;
+               border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+  #setup-btn:hover { border-color: var(--accent); }
+  #setup-btn .muted { display: block; font-size: 11px; margin-top: 2px; }
+  dialog.panel { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px;
+                 padding: 18px; width: 380px; max-width: 90vw; }
+  dialog.panel::backdrop { background: rgba(0, 0, 0, .55); }
+  dialog.panel h2 { margin-bottom: 12px; }
+  dialog.panel form { display: flex; flex-direction: column; gap: 12px; }
+  dialog.panel label { display: flex; flex-direction: column; gap: 4px; color: #b8bcc6; }
+  dialog.panel .bed { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  dialog.panel .bed label { font-size: 11px; color: var(--muted); }
+  dialog.panel .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  dialog.panel .note { font-size: 12px; color: var(--muted); }
+  .phtools { display: inline-flex; gap: 6px; align-items: center; }
+  .helpbtn { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: none; color: var(--muted);
+             font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 0; }
+  .helpbtn[aria-pressed=true] { background: var(--accent-bg); border-color: var(--accent); color: var(--text); }
+  .param .help { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); line-height: 1.35; margin: 1px 0 4px; }
+  #s-params:not(.show-help) .help { display: none; }
+  .param[hidden], #apart[hidden] { display: none; }
+  .param .clamp { grid-column: 1 / -1; font-size: 11.5px; color: var(--warn); line-height: 1.35; margin: 1px 0 4px; }
+  .param.sub { margin-left: 8px; padding-left: 10px; border-left: 2px solid var(--line); }
+  .dims { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12.5px; margin: 2px 0 10px;
+          padding: 6px 8px; border: 1px solid var(--line, #333); border-radius: 6px; }
+  .dims dt { color: var(--muted); } .dims dd { margin: 0; font-variant-numeric: tabular-nums; }
+  #nozzle-badge { position: absolute; top: 12px; left: 12px; padding: 5px 10px; border-radius: 6px; font-size: 12px;
+                  background: rgba(26, 29, 35, .85); border: 1px solid var(--line); color: var(--muted); cursor: pointer; }
+  #nozzle-badge b { color: var(--text); font-weight: 600; }
+  #nozzle-badge:hover { border-color: var(--accent); }
+  .phead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .phead h1 { margin: 0; }
+  .units { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .units button { background: none; border: 0; color: var(--muted); font: inherit; font-size: 11px; padding: 2px 10px; cursor: pointer; }
+  .units button[aria-pressed=true] { background: var(--accent-bg); color: var(--text); }
+  .rows { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+  .lrow { display: grid; grid-template-columns: 1fr 1fr 28px; gap: 4px; align-items: center; }
+  .lrow input, .lrow select { min-width: 0; }
+  .lrow.cells { grid-template-columns: 1fr 1fr 1fr 28px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .lrow.cells .cell { grid-column: auto; display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); }
+  .lrow.cells .x { grid-column: 4; grid-row: 1 / 3; }
+  .lrow.cells select, .lrow.cells input { width: 100%; }
+  .lrow.cells.fixed { grid-template-columns: 1fr 1fr 1fr; }
+  .lrow.cells.fixed .cell:first-child { grid-column: 1 / 3; }
+  .lrow.cells .pick { grid-column: 1 / 4; }
+  #stage.picking canvas { cursor: crosshair; }
+  details.adv { margin: 8px 0; border-top: 1px solid var(--line); padding-top: 6px; }
+  details.adv summary { cursor: pointer; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 4px 0; }
+  details.adv summary:hover { color: var(--text); }
+  details.adv[open] summary { margin-bottom: 6px; }
+  .presets { display: grid; grid-template-columns: 1fr auto; gap: 4px; margin-bottom: 6px; }
+  .presets select, .presets input { min-width: 0; }
+  .presets .btn { padding: 4px 10px; }
+  .presets .del[data-armed] { color: var(--bad); border-color: var(--bad); }
+  .lhead span { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lrow .x { width: 28px; height: 28px; padding: 0; border-radius: 6px; border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; }
+  .lrow .x:hover:not(:disabled) { color: var(--bad); border-color: var(--bad); }
+  .lrow .x:disabled { opacity: .3; cursor: default; }
+  .add { grid-column: 1 / -1; justify-self: start; }
+  input[type=number], input[type=text], select { width: 100%; padding: 4px 6px; border-radius: 5px; border: 1px solid var(--line);
+         background: #12141a; color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row > * { flex: 1; }
+  .btn { padding: 7px 10px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent-bg); color: inherit;
+         font: inherit; cursor: pointer; white-space: nowrap; }
+  .btn:hover { background: #2f3c55; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.ghost { background: none; border-color: var(--line); }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; margin: 0; }
+  dt { color: var(--muted); } dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .bad { color: var(--bad); } .ok { color: var(--ok); } .warn { color: var(--warn); }
+  .progress { height: 6px; border-radius: 3px; background: #12141a; overflow: hidden; }
+  .progress > div { height: 100%; width: 0; background: linear-gradient(90deg, #3fb8e6, #5fd068); transition: width .3s; }
+  .run { padding: 7px 9px; border-radius: 6px; border: 1px solid var(--line); cursor: pointer; display: grid; gap: 2px; }
+  .run:hover { background: #20232a; }
+  .run.active { border-color: var(--accent); background: var(--accent-bg); }
+  .run .t { display: flex; justify-content: space-between; }
+  .run .p { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag { font-size: 10px; padding: 1px 5px; border-radius: 8px; background: #2a3a2c; color: var(--ok); }
+  .error { color: var(--bad); white-space: pre-wrap; }
+  main { position: relative; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #toast { position: fixed; top: 48px; z-index: 30; max-width: 80%; left: 50%; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px;
+           background: rgba(21,23,28,.9); border: 1px solid var(--line); display: none; }
+  #legend { position: absolute; left: 14px; bottom: 14px; width: 240px; padding: 10px 12px; border-radius: 8px;
+            background: rgba(21,23,28,.88); border: 1px solid var(--line); display: none; }
+  #legend .bar { height: 10px; border-radius: 3px; background: linear-gradient(90deg,#3b4cc0,#3fb8e6,#5fd068,#f2d43d,#e8473c); }
+  #legend .scale { display: flex; justify-content: space-between; color: var(--muted); margin-top: 4px; font-size: 11px; }
+  #keys { position: absolute; right: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px;
+          border-radius: 8px; background: rgba(21,23,28,.8); border: 1px solid var(--line); font-size: 12px; }
+  #keys label { display: flex; gap: 6px; align-items: center; cursor: pointer; color: #b8bcc6; }
+  #project-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+  .pitem { display: grid; grid-template-columns: 1fr 28px; gap: 4px; align-items: center; padding: 4px 6px;
+           border: 1px solid var(--line); border-radius: 6px; }
+  .pitem .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pitem .s { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pitem .x { width: 28px; height: 28px; padding: 0; border-radius: 6px; border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; font-size: 16px; }
+  .pitem .x:hover { color: var(--bad); border-color: var(--bad); }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+  /* Easy mode: the everyday settings only, and no tests, tools or design lists */
+  body.easy .adv-only { display: none !important; }
+  #mode { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
+  #mode button { flex: 1; background: none; border: 0; color: var(--muted); font: inherit; padding: 5px 0; cursor: pointer; }
+  #mode button[aria-pressed=true] { background: var(--accent-bg); color: var(--text); }
+  #gallery-btn { width: 100%; margin-bottom: 4px; }
+  #gallery { position: fixed; top: 0; right: 0; bottom: 0; left: 210px; z-index: 20; background: var(--bg);
+             overflow: auto; padding: 26px 34px 40px; }
+  #gallery[hidden] { display: none; }
+  #gallery .ghead { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+  #gallery h2 { font-size: 20px; }
+  #gallery h1 { margin-top: 26px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin-top: 8px; }
+  .card { text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: inherit;
+          font: inherit; padding: 0; cursor: pointer; overflow: hidden; display: flex; flex-direction: column; }
+  .card:hover, .card:focus-visible { border-color: var(--accent); }
+  .card .pic { aspect-ratio: 4 / 3; background: #12141a; display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+  .card .pic { position: relative; }
+  .card .pic img { width: 100%; height: 100%; object-fit: contain; }
+  .card .toobig { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 3px 7px; border-radius: 6px; font-size: 11px;
+                  background: rgba(21, 23, 28, .9); border: 1px solid var(--warn); color: var(--warn); }
+  .card .t { padding: 8px 10px 2px; font-weight: 600; }
+  .card .b { margin: 0 10px 10px; color: var(--muted); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2;
+             -webkit-box-orient: vertical; overflow: hidden; }
+  .feature { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .feature .fh { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+  .feature .x { width: 24px; height: 24px; padding: 0; border-radius: 6px; border: 1px solid var(--line); background: none;
+                color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; }
+  .feature .x:hover { color: var(--bad); border-color: var(--bad); }
+  #features { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  /* collections: the settings a collection shares carry a mark */
+  .mark { color: var(--warn); margin-right: 5px; }
+  .param.shared label { justify-content: flex-start; }
+  .param.shared label > .muted { margin-left: auto; }
+  .collection { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+  .collection .newcol { display: grid; grid-template-columns: 1fr auto; gap: 4px; }
+  .collection .newcol[hidden] { display: none; }
+  .card .pic svg { width: 62%; height: 62%; }
+  .card.new .pic { color: var(--accent); }
+  .colhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .colhead .del[data-armed] { color: var(--bad); border-color: var(--bad); }
+  dialog.panel [hidden] { display: none !important; }
+  dialog.panel .wzf { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  dialog.panel .wzf .hint, dialog.panel .hint { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+  dialog.panel label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
+  dialog.panel .shapes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  dialog.panel .shapes label { flex-direction: row; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line);
+                               border-radius: 8px; color: var(--text); cursor: pointer; }
+  dialog.panel .shapes label:has(input:checked) { border-color: var(--accent); background: var(--accent-bg); }
+  #features[hidden] { display: none; }
+  #back-btn { align-self: flex-start; padding: 4px 10px; font-size: 12px; }
+  #back-btn[hidden] { display: none; }
+  fieldset.mode { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px 8px; margin: 0; }
+  fieldset.mode legend { color: #b8bcc6; padding: 0 4px; }
+  dialog.panel fieldset.mode label { flex-direction: row; align-items: baseline; gap: 6px; color: var(--text); margin-top: 4px; }
+  fieldset.mode .muted { font-size: 12px; }
+</style>
+</head>
+<body>
+<aside id="left">
+  <button id="setup-btn" type="button" aria-haspopup="dialog">⚙ Printer setup<span class="muted" id="setup-sum"></span></button>
+  <div id="mode" role="group" aria-label="Interface"><button type="button" data-m="easy">Easy</button><button type="button" data-m="advanced">Advanced</button></div>
+  <button id="gallery-btn" type="button" class="btn ghost" aria-controls="gallery">＋ Start something new</button>
+  <input id="import-file" type="file" accept=".stl,.3mf" hidden>
+  <div class="adv-only">
+    <h1>Designs</h1>
+    <div id="designs"></div>
+    <div id="sections"></div>
+    <button id="import-btn" type="button" class="btn ghost" title="Or drop an STL or 3MF file on the model view">Import STL or 3MF…</button>
+  </div>
+</aside>
+
+<div id="gallery" hidden role="region" aria-labelledby="g-title">
+  <div class="ghead"><div><h2 id="g-title">What are you making?</h2><div class="desc" id="g-sub"></div></div>
+    <button type="button" class="btn ghost" id="g-close">Back to your model</button></div>
+  <div id="g-body"></div>
+</div>
+
+<main id="stage">
+  <div id="toast"></div>
+  <button id="nozzle-badge" type="button" hidden title="Change in Printer setup"></button>
+  <dialog id="setup" class="panel" aria-labelledby="setup-title">
+    <h2 id="setup-title">Printer setup</h2>
+    <form method="dialog">
+      <div class="note" id="su-intro" hidden>Sizes are checked against your printer's build plate, and walls are made in
+        whole lines of your nozzle. You can change this any time with ⚙ Printer setup.</div>
+      <label>Printer<select id="su-printer"></select></label>
+      <div>
+        <div class="muted small" style="margin-bottom:4px">Build volume (mm)</div>
+        <div class="bed">
+          <label>Width (X)<input type="number" id="su-x" min="50" max="1000" step="1"></label>
+          <label>Depth (Y)<input type="number" id="su-y" min="50" max="1000" step="1"></label>
+          <label>Height (Z)<input type="number" id="su-z" min="50" max="1000" step="1"></label>
+        </div>
+      </div>
+      <label>Target nozzle<select id="su-nozzle"></select></label>
+      <div class="note" id="su-note"></div>
+      <fieldset class="mode"><legend>Show</legend>
+        <label><input type="radio" name="su-mode" value="easy"> <span>Easy <span class="muted">· start from examples,
+          the everyday settings only</span></span></label>
+        <label><input type="radio" name="su-mode" value="advanced"> <span>Advanced <span class="muted">· every setting,
+          stress tests, projects and imports</span></span></label>
+      </fieldset>
+      <fieldset class="mode" id="su-packs"><legend>Packs</legend><div id="su-pack-list"></div></fieldset>
+      <div class="error small" id="su-error"></div>
+      <div class="actions">
+        <button type="button" class="btn ghost" id="su-cancel">Cancel</button>
+        <button type="submit" class="btn" id="su-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="wizard" class="panel" aria-labelledby="wz-title">
+    <h2 id="wz-title">Made to measure</h2>
+    <form method="dialog">
+      <div class="shapes" role="radiogroup" aria-label="Shape">
+        <label><input type="radio" name="wz-shape" value="Round"> Round</label>
+        <label><input type="radio" name="wz-shape" value="Rectangular"> Square or rectangular</label>
+      </div>
+      <fieldset class="mode"><legend>How should it fit?</legend>
+        <label><input type="radio" name="wz-fit" value="around" checked> <span>Around something <span class="muted">· measure
+          the thing that goes in it</span></span></label>
+        <label><input type="radio" name="wz-fit" value="space"> <span>Into a space <span class="muted">· measure the shelf,
+          drawer or gap it goes in</span></span></label>
+      </fieldset>
+      <div class="wzf" id="wz-fields"></div>
+      <label class="check" id="wz-stack-row"><input type="checkbox" id="wz-stack" checked> Stackable (an inset foot, so
+        boxes the same size stack)</label>
+      <label id="wz-col-row">Collection<select id="wz-col"></select></label>
+      <div class="hint">Features (grooves, a label holder, a saucer...) go on next, in the editor.</div>
+      <div class="error small" id="wz-error"></div>
+      <div class="actions">
+        <button type="button" class="btn ghost" id="wz-cancel">← Back</button>
+        <button type="submit" class="btn">Make it</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="legend">
+    <div class="row small" style="justify-content:space-between"><b>Von Mises stress</b><span id="legend-mat" class="muted"></span></div>
+    <div class="bar" style="margin-top:6px"></div>
+    <div class="scale"><span>0</span><span id="legend-max"></span></div>
+  </div>
+  <div id="keys">
+    <label class="adv-only"><input type="checkbox" id="k-markers" checked> <span class="sw" style="background:var(--load)"></span>Loads <span class="sw" style="background:var(--fixed)"></span>Supports</label>
+    <label title="Only changes the view. The file sent to the slicer keeps its print position."><input type="checkbox" id="k-flip"> Flip over</label>
+    <label id="apart" hidden title="Move the pieces apart to see how they fit together">Take apart <input type="range" id="k-apart" min="0" max="1" step="0.01" value="0" style="width:90px"></label>
+    <label><input type="checkbox" id="k-spin"> Auto-rotate</label>
+    <label><input type="checkbox" id="k-wire"> Wireframe</label>
+    <label><input type="checkbox" id="k-grid" checked> Grid</label>
+  </div>
+</main>
+
+<aside id="right">
+  <section id="s-head"><button type="button" class="btn ghost" id="back-btn" hidden title="Back to “What are you making?”">← Back</button><h2 id="title">—</h2><div class="desc" id="desc"></div></section>
+  <section id="s-params"></section>
+  <section id="s-print">
+    <h1>Print</h1>
+    <div class="row">
+      <div><div class="muted small">Material</div><select id="pmat"></select></div>
+      <div class="adv-only"><div class="muted small">Price per kg ($)</div><input type="number" id="price" min="0" step="0.5"></div>
+    </div>
+    <div class="row">
+      <div><div class="muted small">Copies</div><input type="number" id="copies" min="1" step="1" value="1"></div>
+      <div class="adv-only"><div class="muted small">Extra (purge, brim) %</div><input type="number" id="extra" min="0" step="1" value="5"></div>
+    </div>
+    <div class="row adv-only">
+      <div><div class="muted small">Layer height</div><select id="layer">
+        <option value="0.12">0.12 mm fine</option><option value="0.16">0.16 mm</option>
+        <option value="0.2" selected>0.20 mm standard</option><option value="0.28">0.28 mm draft</option></select></div>
+      <div><div class="muted small">Infill (thick parts) %</div><input type="number" id="infill" min="0" max="100" step="5" value="15"></div>
+    </div>
+    <dl id="print-info"></dl>
+    <div id="checks"></div>
+    <div class="row"><button class="btn" id="open">Open in</button>
+      <select id="app" style="flex:0 0 90px"><option value="bambu">Bambu</option><option value="orca">Orca</option></select></div>
+    <div id="open-status" class="muted small"></div>
+    <div id="project" class="adv-only">
+      <div class="phead" style="margin-top:10px"><div class="muted small">Project: several models in one slicer file</div></div>
+      <button class="btn ghost" id="add-project" style="width:100%">Add to project</button>
+      <div id="project-list"></div>
+      <div class="row" id="project-actions"><button class="btn" id="open-project">Open project in slicer</button>
+        <button class="btn ghost" id="clear-project" style="flex:0 0 auto">Clear</button></div>
+      <div id="project-status" class="muted small"></div>
+    </div>
+  </section>
+  <section id="s-fea" class="adv-only">
+    <h1>Stress test</h1>
+    <div><div class="muted small">Scenario</div><select id="scenario"></select></div>
+    <div class="muted small" id="study-note"></div>
+    <div class="row">
+      <div><div class="muted small">Material</div><select id="mat"></select></div>
+      <div><div class="muted small">Load (kg)</div><input type="number" id="kg" min="0.1" step="0.5"></div>
+    </div>
+    <div class="row">
+      <div><div class="muted small">Mesh</div><select id="quality"><option>coarse</option><option selected>normal</option><option>fine</option></select></div>
+      <div style="align-self:end"><button class="btn" id="run" style="width:100%">Run</button></div>
+    </div>
+    <div class="progress" id="prog" style="display:none"><div></div></div>
+    <div class="muted small" id="run-status"></div>
+    <div id="result" style="display:none">
+      <dl id="result-stats"></dl>
+      <div style="margin-top:8px"><span class="muted small">Exaggerate deflection <span id="defl-val">0×</span></span>
+        <input type="range" id="defl" min="0" max="50" value="0" style="width:100%"></div>
+      <button class="btn ghost" id="back" style="width:100%;margin-top:6px">Back to model</button>
+    </div>
+    <h1>Saved runs</h1>
+    <div id="runs" style="display:flex;flex-direction:column;gap:6px"></div>
+  </section>
+</aside>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+
+const $ = id => document.getElementById(id);
+const api = async (path, body) => {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+};
+
+// ---------- three.js scene ----------
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x15171c);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 10000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.autoRotateSpeed = 1.5;
+scene.add(new THREE.HemisphereLight(0xdde6ff, 0x30333a, 1.2));
+const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(1, 2, 1.5); scene.add(key);
+const rim = new THREE.DirectionalLight(0x88aaff, 0.8); rim.position.set(-2, 1, -1); scene.add(rim);
+const grid = new THREE.GridHelper(400, 40, 0x3a3f4a, 0x262a31); scene.add(grid);
+const plainMat = new THREE.MeshStandardMaterial({ color: 0x9fb4d6, metalness: 0.25, roughness: 0.45 });
+const heatMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.05, roughness: 0.6, side: THREE.DoubleSide });
+let mesh = null, markers = new THREE.Group(), offset = new THREE.Vector3();
+// the model and its markers turn over together (view only); the geometry keeps its print position
+const model = new THREE.Group(); let modelH = 0; model.add(markers); scene.add(model);
+const flips = JSON.parse(localStorage.getItem('flips') || '{}');     // remembered per model
+const flipKey = () => cur?.id;
+function applyFlip() {
+  const on = flips[flipKey()] ?? !!cur?.upside_down;
+  $('k-flip').checked = on;
+  model.rotation.z = on ? Math.PI : 0; model.position.y = on ? modelH : 0;   // turned about its front-back axis: the front stays in front
+}
+
+function resize() { const { clientWidth: w, clientHeight: h } = stage; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+
+const toThree = (x, y, z) => new THREE.Vector3(x, z, -y); // CadQuery Z-up -> three Y-up
+
+// Smooth shading across gentle bends, sharp at real edges. An STL is loose triangles, so three's own
+// normals are one per triangle: a curved wall meshed from a CAD surface then looks speckled, since
+// each triangle leans a few degrees its own way. Here each corner takes the area-weighted average of
+// the triangles meeting at that point that face within `crease` degrees of its own triangle.
+function creasedNormals(geom, crease = 30) {
+  const pos = geom.attributes.position.array, nt = pos.length / 9, lim = Math.cos(crease * Math.PI / 180);
+  const fn = new Float32Array(nt * 3), fa = new Float32Array(nt), ids = new Int32Array(nt * 3), seen = new Map();
+  for (let t = 0; t < nt; t++) {
+    const o = t * 9;
+    const ux = pos[o+3] - pos[o], uy = pos[o+4] - pos[o+1], uz = pos[o+5] - pos[o+2];
+    const vx = pos[o+6] - pos[o], vy = pos[o+7] - pos[o+1], vz = pos[o+8] - pos[o+2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, a = Math.hypot(nx, ny, nz);
+    fa[t] = a; if (a > 0) { fn[t*3] = nx / a; fn[t*3+1] = ny / a; fn[t*3+2] = nz / a; }
+    for (let k = 0; k < 3; k++) {
+      const p = o + k * 3, key = `${pos[p]},${pos[p+1]},${pos[p+2]}`;   // the same corner is the same float32 in every triangle
+      let id = seen.get(key); if (id === undefined) seen.set(key, id = seen.size);
+      ids[t*3+k] = id;
+    }
+  }
+  const start = new Int32Array(seen.size + 1), faces = new Int32Array(nt * 3);    // triangles round each point
+  for (const id of ids) start[id + 1]++;
+  for (let i = 0; i < seen.size; i++) start[i + 1] += start[i];
+  const fill = start.slice(0, -1);
+  for (let c = 0; c < nt * 3; c++) faces[fill[ids[c]]++] = (c / 3) | 0;
+  const out = new Float32Array(nt * 9);
+  for (let c = 0; c < nt * 3; c++) {
+    const t = (c / 3) | 0, mx = fn[t*3], my = fn[t*3+1], mz = fn[t*3+2], id = ids[c];
+    let x = 0, y = 0, z = 0;
+    for (let j = start[id]; j < start[id + 1]; j++) {
+      const f = faces[j], fx = fn[f*3], fy = fn[f*3+1], fz = fn[f*3+2];
+      if (fx * mx + fy * my + fz * mz >= lim) { x += fx * fa[f]; y += fy * fa[f]; z += fz * fa[f]; }
+    }
+    const l = Math.hypot(x, y, z) || 1;
+    out[c*3] = x / l; out[c*3+1] = y / l; out[c*3+2] = z / l;
+  }
+  geom.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+}
+
+function setMesh(geom, mat, reframe) {
+  if (mat === plainMat && !geom.index) creasedNormals(geom); else geom.computeVertexNormals();
+  geom.computeBoundingBox();
+  const box = geom.boundingBox, size = new THREE.Vector3(), center = new THREE.Vector3();
+  box.getSize(size); box.getCenter(center);
+  offset.set(-center.x, -box.min.y, -center.z);
+  geom.translate(offset.x, offset.y, offset.z); geom.computeBoundingSphere();
+  if (mesh) { model.remove(mesh); mesh.geometry.dispose(); }
+  mesh = new THREE.Mesh(geom, mat); model.add(mesh); modelH = size.y; applyFlip();
+  if (reframe) {
+    // back off further in a tall, narrow stage so wide parts (a row of labels) still fit side to side
+    const r = size.length() * Math.max(1, 0.75 / camera.aspect);
+    camera.position.set(r * 1.3, r * 0.95, r * 1.65); controls.target.set(0, size.y / 2, 0); controls.update();
+  }
+  return size;
+}
+
+// take apart: the STL holds the pieces one after another, each moves along its own direction
+let apart = null;
+function setPieces(list) {
+  const on = !!list && list.some(q => q.explode.some(v => v));
+  $('apart').hidden = !on;
+  apart = on ? { list, base: Float32Array.from(mesh.geometry.attributes.position.array) } : null;
+  if (on) applyApart();
+}
+function applyApart() {
+  if (!apart || mesh.material !== plainMat) return;
+  const k = +$('k-apart').value, pos = mesh.geometry.attributes.position.array; let i = 0;
+  for (const q of apart.list) {
+    const d = toThree(...q.explode);
+    // a piece on a thread turns about the vertical axis through x = y = 0 (anticlockwise from above, a
+    // right-hand thread coming off upward) while it's still on the thread, then slides
+    const [pitch, along] = q.screw || [0, 0];
+    const t = pitch ? 2 * Math.PI * Math.min(k * Math.hypot(...q.explode), along) / pitch : 0;
+    const c = Math.cos(t), s = Math.sin(t), ax = offset.x, az = offset.z;
+    for (const end = i + q.tris * 9; i < end; i += 3) {
+      const x = apart.base[i] - ax, z = apart.base[i+2] - az;     // three: X = x, Z = -y
+      pos[i] = ax + x * c + z * s + k * d.x; pos[i+1] = apart.base[i+1] + k * d.y; pos[i+2] = az - x * s + z * c + k * d.z;
+    }
+  }
+  mesh.geometry.attributes.position.needsUpdate = true; mesh.geometry.computeBoundingSphere();
+}
+$('k-apart').oninput = applyApart;
+
+// place a hole or marking by clicking the model
+let pick = null, pressed = null;
+function startPick(done) {
+  if (values.cut && values.cut !== 'None') { toast('Set Cut to None first, then place it', 4000); return; }
+  if (!mesh || mesh.material !== plainMat) return;
+  pick = done; $('stage').classList.add('picking'); toast('Click the spot on the model (Esc cancels)', 0);
+}
+function endPick(msg) { if (!pick) return; pick = null; $('stage').classList.remove('picking'); toast(msg || 'Cancelled', 1500); }
+addEventListener('keydown', e => { if (e.key === 'Escape') endPick(); });
+renderer.domElement.addEventListener('pointerdown', e => { pressed = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!pick || !pressed || Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > 4) return;     // a drag turns the view
+  const b = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), camera);
+  const hit = ray.intersectObject(mesh)[0];
+  if (!hit) { toast('That missed the model: click on it (Esc cancels)', 0); return; }
+  const q = mesh.worldToLocal(hit.point.clone()).sub(offset), n = hit.face.normal;      // three -> (x, -z, y)
+  const at = [q.x, -q.z, q.y], dir = [n.x, -n.z, n.y], k = dir.map(Math.abs).indexOf(Math.max(...dir.map(Math.abs)));
+  const face = [['left', 'right'], ['front', 'back'], ['bottom', 'top']][k][dir[k] > 0 ? 1 : 0];
+  const done = pick; endPick('Placed');
+  done([face, ...at.filter((_, j) => j !== k).map(v => String(Math.round(v * 100) / 100))]);
+});
+
+// outline one part of an imported file
+let outline = null, outlineTimer;
+function showPart(i) {
+  if (outline) { model.remove(outline); outline.geometry.dispose(); outline = null; }
+  const box = lastBuild?.design === cur?.id && lastBuild?.part_boxes?.[i]; if (!box || !mesh) return;
+  const a = toThree(...box[0]).add(offset), b = toThree(...box[1]).add(offset);
+  outline = new THREE.Box3Helper(new THREE.Box3(a.clone().min(b), a.clone().max(b)).expandByScalar(0.15), 0xff9a3c); model.add(outline);
+  clearTimeout(outlineTimer); outlineTimer = setTimeout(() => showPart(-1), 6000);
+}
+
+function drawMarkers(m) {
+  markers.clear();
+  if (!m || !mesh) return;
+  const r = mesh.geometry.boundingSphere.radius;
+  for (const f of m.fixed || []) {
+    const c = toThree(...f.center).add(offset), n = toThree(...f.normal);
+    const s = Math.min(Math.sqrt(f.area) * 0.6, r * 0.25);
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshBasicMaterial({ color: 0x9aa3b5, transparent: true, opacity: .55, side: THREE.DoubleSide }));
+    plate.position.copy(c).addScaledVector(n, 0.3); plate.lookAt(c.clone().add(n)); markers.add(plate);
+  }
+  for (const l of m.loads || []) {
+    const dir = toThree(...l.direction).normalize();
+    for (const f of l.faces) {
+      const c = toThree(...f.center).add(offset), len = r * 0.35;
+      markers.add(new THREE.ArrowHelper(dir, c.clone().addScaledVector(dir, -len), len, 0xff9a3c, len * 0.3, len * 0.18));
+    }
+  }
+  markers.visible = $('k-markers').checked && !isEasy();     // the stress tests' supports and loads: Advanced only
+}
+
+// ---------- heat map ----------
+const STOPS = [[0x3b,0x4c,0xc0],[0x3f,0xb8,0xe6],[0x5f,0xd0,0x68],[0xf2,0xd4,0x3d],[0xe8,0x47,0x3c]];
+const heat = t => { t = Math.min(1, Math.max(0, t)) * 4; const i = Math.min(3, Math.floor(t)), f = t - i, a = STOPS[i], b = STOPS[i + 1]; return a.map((v, k) => (v + (b[k] - v) * f) / 255); };
+let fea = null;
+
+function showRun(data, reframe) {
+  const p = data.positions, n = p.length / 3, s = data.summary;
+  const smax = MATERIALS[s.material].z; // red = layer-adhesion strength
+  const pos = new Float32Array(p.length), col = new Float32Array(p.length);
+  for (let i = 0; i < n; i++) {
+    pos[3*i] = p[3*i]; pos[3*i+1] = p[3*i+2]; pos[3*i+2] = -p[3*i+1];
+    col.set(heat(data.stress[i] / smax), 3 * i);
+  }
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geom.setIndex(data.indices);
+  setMesh(geom, heatMat, reframe); setPieces(null);
+  fea = { base: Float32Array.from(geom.attributes.position.array), disp: data.displacement, summary: s };
+  drawMarkers(data.markers);
+  $('legend').style.display = 'block';
+  $('legend-max').textContent = `${smax} MPa (${s.material} layer strength)`;
+  $('legend-mat').textContent = `${s.kg} kg`;
+  const sf = v => `<span class="${v >= 2 ? 'ok' : v >= 1 ? 'warn' : 'bad'}">${v}×</span>`;
+  $('result-stats').innerHTML = `
+    <dt>Max stress</dt><dd>${s.max_von_mises_MPa} MPa</dd>
+    <dt>Max deflection</dt><dd id="defl-mm">${len(s.max_deflection_mm)}</dd>
+    <dt>Safety, along layers</dt><dd>${sf(s.safety_factor_along_layers)}</dd>
+    <dt>Safety, across layers</dt><dd>${sf(s.safety_factor_layer_adhesion)}</dd>
+    <dt>Est. breaking load</dt><dd>${s.est_failure_kg[0]}–${s.est_failure_kg[1]} kg</dd>
+    <dt>Mesh</dt><dd>${s.tets.toLocaleString()} tets · ${s.seconds}s</dd>`;
+  $('result').style.display = 'block';
+  $('defl').value = 0; applyDefl();
+}
+function applyDefl() {
+  $('defl-val').textContent = `${$('defl').value}×`;
+  if (!fea || !mesh || mesh.material !== heatMat) return;
+  const k = +$('defl').value, pos = mesh.geometry.attributes.position.array, d = fea.disp;
+  for (let i = 0; i < pos.length; i += 3) {
+    pos[i] = fea.base[i] + k * d[i]; pos[i+1] = fea.base[i+1] + k * d[i+2]; pos[i+2] = fea.base[i+2] - k * d[i+1];
+  }
+  mesh.geometry.attributes.position.needsUpdate = true; mesh.geometry.computeVertexNormals();
+}
+$('defl').oninput = applyDefl;
+
+// ---------- app state ----------
+let DESIGNS = [], MATERIALS = {}, cur = null, values = {}, lastBuild = null, buildSeq = 0, activeRun = null;
+let startValues = null;     // opened from the gallery: {name, saved, values}, for "Start over"
+let COLLECTIONS = [], curCollection = null;     // collections (pieces sharing one style), and the open piece's
+const loader = new STLLoader();
+const toast = (t, ms = 1800) => { const el = $('toast'); el.textContent = t; el.style.display = t ? 'block' : 'none'; if (ms) setTimeout(() => el.textContent === t && (el.style.display = 'none'), ms); };
+const fmt = v => typeof v !== 'number' ? JSON.stringify(v) : Number.isInteger(v) ? v : +v.toFixed(2);
+
+// Display units. Designs always work in mm; inches are only how lengths are shown and typed.
+// Small settings (walls, floors, screws, fit clearances: max ≤ 6 mm) stay in mm, because they're
+// set by nozzle width / layer height / hardware, and 0.05" or 0.004" is no use to anyone.
+const IN = 25.4;
+let units = localStorage.getItem('units') === 'in' ? 'in' : 'mm';
+const inInches = p => units === 'in' && p.unit === 'mm' && (p.max == null || p.max > 6);
+const toShown = (p, mm) => inInches(p) ? +(mm / IN).toFixed(3) : mm;
+const fromShown = (p, v) => inInches(p) ? +(v * IN).toFixed(2) : v;
+const inchStep = mm => [0.25, 0.125, 0.0625, 0.05, 0.01, 0.005].find(s => s <= mm / IN) ?? 0.001;
+const len = mm => units === 'in' ? `${+(mm / IN).toFixed(2)} in` : `${mm} mm`;
+const dims = ([x, y, z]) => units === 'in'
+  ? `${+(x / IN).toFixed(2)} × ${+(y / IN).toFixed(2)} × ${+(z / IN).toFixed(2)} in` : `${x} × ${y} × ${z} mm`;
+function setUnits(u) {
+  units = u; localStorage.setItem('units', u);
+  if (cur) renderParams(cur);
+  if (lastBuild) renderPrintInfo(lastBuild);
+  if (fea?.summary) $('defl-mm').textContent = len(fea.summary.max_deflection_mm);
+}
+
+// ---------- saved settings (stored by the server in presets/<design>.json) ----------
+let currentPreset = '';
+async function renderPresets(d, host) {
+  host.innerHTML = `<div class="presets adv-only"><select aria-label="Saved settings"><option value="">Saved settings…</option></select>
+      <button type="button" class="btn ghost del" disabled>Delete</button></div>
+    <div class="presets"><input type="text" maxlength="60" placeholder="Name these settings" aria-label="Name for these settings">
+      <button type="button" class="btn ghost save">Save</button></div>`;
+  const sel = host.querySelector('select'), del = host.querySelector('.del'),
+        name = host.querySelector('input'), save = host.querySelector('.save');
+  let list = [];
+  const fill = (items, pick) => {
+    list = items; sel.length = 1;
+    for (const it of items) sel.add(new Option(it.name, it.name, false, it.name === pick));
+    disarm(); del.disabled = !mine();
+  };
+  // only your own can be deleted: starting points come with the app or a pack
+  const mine = () => !!list.find(x => x.name === sel.value)?.mine;
+  const disarm = () => { delete del.dataset.armed; del.textContent = 'Delete'; };
+  try { fill((await api(`/api/presets?design=${encodeURIComponent(d.id)}`)).presets, currentPreset); }
+  catch (e) { sel.options[0].textContent = 'Saved settings unavailable'; sel.disabled = true; save.disabled = true; }
+
+  sel.onchange = () => {
+    disarm(); del.disabled = !mine();
+    const it = list.find(x => x.name === sel.value); if (!it) return;
+    // start from defaults so settings added to the design since saving get sensible values
+    values = Object.fromEntries(d.params.map(p => [p.name, structuredClone(it.params[p.name] ?? p.default)]));
+    currentPreset = it.name; renderParams(d); scheduleBuild(0, true); toast(`Loaded “${it.name}”`);
+  };
+  if (curCollection) name.placeholder = `Name this piece of “${curCollection.name}”`;
+  save.onclick = async () => {
+    if (curCollection) {      // in a collection: the piece and the collection's style, which the other pieces take
+      const n = name.value.trim() || $('title').textContent;
+      try { await saveToCollection(curCollection.name, n); currentPreset = n; name.value = n; } catch (e) { toast(`Couldn't save: ${e.message}`, 3000); }
+      return;
+    }
+    const n = name.value.trim(); if (!n) { name.focus(); return; }
+    const replaced = list.some(x => x.name === n);
+    try {
+      fill((await api('/api/presets', { design: d.id, name: n, params: values })).presets, n);
+      currentPreset = n; name.value = ''; toast(replaced ? `Updated “${n}”` : `Saved “${n}”`);
+    } catch (e) { toast(`Couldn't save: ${e.message}`, 3000); }
+  };
+  name.onkeydown = e => { if (e.key === 'Enter') save.click(); };
+  name.value = currentPreset;     // saving again under the same name updates it
+  del.onclick = async () => {     // two clicks: "Delete", then "Sure?" within 3 s
+    const n = sel.value; if (!n) return;
+    if (!del.dataset.armed) { del.dataset.armed = 1; del.textContent = 'Sure?'; setTimeout(disarm, 3000); return; }
+    try {
+      fill((await api('/api/presets/delete', { design: d.id, name: n })).presets, '');
+      if (currentPreset === n) { currentPreset = ''; name.value = ''; }
+      toast(`Deleted “${n}”`);
+    } catch (e) { toast(`Couldn't delete: ${e.message}`, 3000); }
+  };
+}
+
+function selectItem(btn) { document.querySelectorAll('button.item').forEach(b => b.classList.toggle('active', b === btn)); }
+
+// one setting's control (slider and box, switch, dropdown, text, or rows)
+function makeParam(p) {
+  const wrap = document.createElement('div'); wrap.className = 'param';
+  if (p.kind === 'text') {
+    wrap.innerHTML = `<label>${p.label}</label><input type="text" maxlength="60" style="grid-column:1/-1">`;
+    const inp = wrap.querySelector('input'); inp.value = values[p.name];
+    inp.oninput = e => { values[p.name] = e.target.value; scheduleBuild(600); };
+  } else if (p.kind === 'choice') {
+    wrap.innerHTML = `<label>${p.label}</label><select style="grid-column:1/-1"></select>`;
+    const sel = wrap.querySelector('select');
+    for (const o of p.options) sel.add(new Option(o, o, false, o === values[p.name]));
+    sel.onchange = e => { values[p.name] = e.target.value; scheduleBuild(0); };
+  } else if (p.kind === 'text_list') {
+    // editable rows: one input per field, a remove button per row, and "+ Add" below
+    wrap.innerHTML = `<label>${p.label}<span class="muted"></span></label><div class="rows"></div>
+      <button type="button" class="btn ghost add">+ Add ${p.unit || 'label'}</button>`;
+    const rowsEl = wrap.querySelector('.rows'), add = wrap.querySelector('.add'), count = wrap.querySelector('label span');
+    const fixedRows = p.min > 0 && p.min === p.max; add.hidden = fixedRows;
+    const draw = () => {
+      const rows = values[p.name]; rowsEl.innerHTML = '';
+      const cells = p.options.length > 4;     // many fields: a small label on each, three to a line
+      if (p.options.length > 2 && !cells) {     // with several fields, name the columns (placeholders vanish once filled)
+        const head = document.createElement('div'); head.className = 'lrow lhead'; head.setAttribute('aria-hidden', 'true');
+        head.style.gridTemplateColumns = p.options.map(o => o.includes('=') ? '2fr' : '1fr').join(' ') + ' 28px';
+        head.innerHTML = p.options.map(f => f.split('=')[0]).map(f => `<span title="${f}">${f}</span>`).join('') + '<span></span>';
+        rowsEl.appendChild(head);
+      }
+      rows.forEach((r, i) => {
+        const row = document.createElement('div'); row.className = 'lrow' + (cells ? ' cells' : ''); if (!cells) row.style.gridTemplateColumns = p.options.map(o => o.includes('=') ? '2fr' : '1fr').join(' ') + ' 28px';
+        p.options.forEach((spec, j) => {
+          const [field, choices] = spec.replace('!', '').split('=');          // "Face=top|bottom": a dropdown; "Part!": can't be changed
+          const inp = document.createElement(choices ? 'select' : 'input');
+          if (choices) choices.split('|').forEach(c => inp.add(new Option(c, c))); else { inp.type = 'text'; inp.maxLength = 60; inp.placeholder = cells ? '' : field; }
+          inp.setAttribute('aria-label', `${field}, label ${i + 1}`); inp.value = r[j] || (choices ? choices.split('|')[0] : '');
+          if (spec.endsWith('!')) inp.readOnly = true;
+          inp.oninput = e => { values[p.name] = values[p.name].map((rr, k) => k === i ? rr.map((c, m) => m === j ? e.target.value : c) : rr); scheduleBuild(600); };
+          if (cells) { const l = document.createElement('label'); l.className = 'cell'; l.append(field, inp); row.appendChild(l); }
+          else row.appendChild(inp);
+        });
+        const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×';
+        x.setAttribute('aria-label', `Remove ${p.unit || 'label'} ${i + 1}`); x.disabled = rows.length <= (p.default.length ? 1 : 0);
+        x.onclick = () => { values[p.name] = values[p.name].filter((_, k) => k !== i); draw(); scheduleBuild(0, true); };
+        if (fixedRows) row.classList.add('fixed'); else row.appendChild(x);
+        if (fixedRows) row.addEventListener('focusin', () => showPart(i));
+        const at = ['Face', 'X', 'Y'].map(f => p.options.findIndex(o => o.split('=')[0] === f));
+        if (at.every(k => k >= 0)) {       // place it by clicking the model
+          const pk = document.createElement('button'); pk.type = 'button'; pk.className = 'btn ghost pick'; pk.textContent = 'Place on model';
+          pk.onclick = () => startPick(spot => {
+            const r2 = [...values[p.name][i]]; at.forEach((k, m) => r2[k] = spot[m]);
+            values[p.name] = values[p.name].map((rr, k) => k === i ? r2 : rr); draw(); scheduleBuild(0);
+          });
+          row.appendChild(pk);
+        }
+        rowsEl.appendChild(row);
+      });
+      add.disabled = rows.length >= p.max;
+      count.textContent = fixedRows ? '' : `${rows.length} of ${p.max}`;
+    };
+    add.onclick = () => {
+      values[p.name] = [...values[p.name], p.options.map(o => o.includes('=') ? o.split('=')[1].split('|')[0] : '')]; draw(); scheduleBuild(600, true);
+      rowsEl.lastElementChild.querySelector('input').focus();     // type the new name straight away
+    };
+    draw();
+  } else if (p.kind === 'toggle') {
+    wrap.className = 'param toggle';
+    wrap.innerHTML = `<label>${p.label}</label><button type="button" class="switch"></button>`;
+    const btn = wrap.querySelector('button'); btn.setAttribute('aria-label', p.label);
+    const show = () => { const on = !!values[p.name]; btn.setAttribute('aria-pressed', on); btn.textContent = on ? 'On' : 'Off'; };
+    btn.onclick = () => { values[p.name] = values[p.name] ? 0 : 1; show(); scheduleBuild(0); };
+    show();
+  } else {
+    const inch = inInches(p), step = inch ? inchStep(p.step) : p.step;
+    // no upper limit: the slider runs to the plate's longest side (or the value, if past it); the box takes any size
+    const open = p.max == null, top = open ? Infinity : p.max;
+    const slideTop = () => open ? Math.max(Math.max(...BED), values[p.name]) : p.max;
+    const lo = toShown(p, p.min), hi = toShown(p, slideTop()), v = toShown(p, values[p.name]);
+    wrap.innerHTML = `<label>${p.label}<span class="muted">${inch ? 'in' : p.unit}</span></label>
+      <input type="range" min="${lo}" max="${hi}" step="${inch ? 'any' : step}" value="${v}">
+      <input type="number" min="${lo}" ${open ? '' : `max="${hi}"`} step="${step}" value="${v}">`;
+    const [range, num] = wrap.querySelectorAll('input');
+    // the slider moves in the design's own mm steps, shown in inches
+    // (keep the exact mm value: going mm -> in -> mm would turn 179 into 178.99)
+    range.oninput = () => {
+      const mm = inch ? +(Math.round(fromShown(p, +range.value) / p.step) * p.step).toFixed(4) : +range.value;
+      num.value = toShown(p, mm); values[p.name] = mm; scheduleBuild();
+    };
+    // out of range: snap the box to the value that will actually be built, and say why
+    const note = document.createElement('div'); note.className = 'clamp'; note.hidden = true; wrap.appendChild(note);
+    num.onchange = () => {
+      const typed = fromShown(p, +num.value), mm = Math.min(top, Math.max(p.min, typed));
+      const unit = inch ? 'in' : p.unit;
+      note.hidden = mm === typed || num.value === '';
+      if (!note.hidden) {
+        note.textContent = `${typed < p.min ? 'Minimum' : 'Maximum'} is ${toShown(p, mm)} ${unit}: set to that ` +
+                           `(you entered ${num.value} ${unit})`;
+        num.value = toShown(p, mm);
+      }
+      if (open) range.max = toShown(p, slideTop());
+      range.value = num.value; values[p.name] = mm; scheduleBuild();
+    };
+    range.addEventListener('input', () => { note.hidden = true; });
+  }
+  if (p.help) {     // shown when the "?" help is on
+    const h = document.createElement('div'); h.className = 'help'; h.textContent = p.help; wrap.appendChild(h);
+  }
+  if (p.needs) { wrap.classList.add('sub'); wrap.dataset.needs = p.needs; }
+  if (curCollection && p.style) { wrap.classList.add('shared'); wrap.querySelector('label')?.prepend(sharedMark()); }
+  return wrap;
+}
+
+function renderParams(d) {
+  const s = $('s-params');
+  s.classList.toggle('show-help', localStorage.getItem('showHelp') === '1');
+  s.innerHTML = d.params.length ? `<div class="phead"><h1>${isEasy() ? 'Settings' : 'Parameters'}</h1><span class="phtools">
+    <button type="button" class="helpbtn" aria-pressed="${s.classList.contains('show-help')}" title="Explain each setting">?</button>
+    <span class="units" role="group" aria-label="Units">
+    <button type="button" data-u="mm" aria-pressed="${units === 'mm'}">mm</button><button type="button" data-u="in" aria-pressed="${units === 'in'}">in</button></span></span></div>` : '';
+  s.querySelectorAll('.units button').forEach(b => b.onclick = () => setUnits(b.dataset.u));
+  const hb = s.querySelector('.helpbtn');
+  if (hb) hb.onclick = () => {
+    const on = s.classList.toggle('show-help'); hb.setAttribute('aria-pressed', on);
+    localStorage.setItem('showHelp', on ? '1' : '0');
+  };
+  if (d.params.length) { const host = document.createElement('div'); s.appendChild(host); renderPresets(d, host); }
+  if (d.params.some(p => p.style)) renderCollectionRow(d, s);
+  const easy = isEasy(), inEasy = easyFilter(d);
+  // settings marked advanced go in a collapsible section (its open/closed state is remembered)
+  const advCount = d.params.filter(p => p.advanced).length;
+  let adv = null;
+  if (advCount && !easy) {
+    adv = document.createElement('details'); adv.className = 'adv';
+    adv.open = localStorage.getItem('advancedOpen') === '1';
+    adv.innerHTML = `<summary>Advanced <span class="muted">(${advCount})</span></summary>`;
+    adv.ontoggle = () => localStorage.setItem('advancedOpen', adv.open ? '1' : '0');
+  }
+  for (const p of d.params) {
+    if (easy && (p.module || !inEasy(p))) continue;     // Easy: the body's everyday settings (features below)
+    const wrap = makeParam(p);
+    (p.advanced && !easy ? adv : s).appendChild(wrap);
+    // inside / outside size, right under the last of the outside sizes it's based on
+    if (!easy && d.inside && p.name === (d.inside.after || Object.keys(d.inside).at(-1))) {
+      const box = document.createElement('dl'); box.className = 'dims'; box.id = 'dims'; s.appendChild(box);
+    }
+  }
+  if (easy && d.inside) { const box = document.createElement('dl'); box.className = 'dims'; box.id = 'dims'; s.appendChild(box); }
+  if (easy && d.params.some(isSwitch)) { const f = document.createElement('div'); f.id = 'features'; s.appendChild(f); }
+  if (adv) s.appendChild(adv);
+  updateDims(); updateNeeds();
+  if (d.params.length) {
+    // from a starting point: back to it; otherwise back to the design's defaults
+    const reset = document.createElement('button'); reset.className = 'btn ghost';
+    reset.textContent = startValues ? 'Start over' : 'Reset to defaults';
+    if (startValues) reset.title = `Back to “${startValues.name}” as it was when you picked it`;
+    reset.onclick = () => {
+      currentPreset = startValues?.saved ? startValues.name : '';
+      values = startValues ? structuredClone(startValues.values) : Object.fromEntries(d.params.map(p => [p.name, structuredClone(p.default)]));
+      renderParams(d); scheduleBuild(0);
+    };
+    s.appendChild(reset);
+    if (d.imported) {       // two clicks, like deleting saved settings
+      const rm = document.createElement('button'); rm.className = 'btn ghost'; rm.textContent = 'Remove this import';
+      rm.onclick = async () => {
+        if (rm.textContent !== 'Sure? Click again') { rm.textContent = 'Sure? Click again'; setTimeout(() => rm.textContent = 'Remove this import', 3000); return; }
+        try { await api('/api/import/remove', { design: d.id }); DESIGNS = (await api('/api/designs')).designs; renderList(); toast(`Removed “${d.title}” (kept in archive/imports)`, 3500); }
+        catch (e) { toast(`Couldn't remove: ${e.message}`, 3500); }
+      };
+      s.appendChild(rm);
+    }
+  }
+}
+
+// Outside size as set, and the inside size worked out from the design's walls/floor (live, before the build)
+function updateDims() {
+  const box = $('dims'); if (!box || !cur?.inside) return;
+  const r = v => Math.round(v * 10) / 10;
+  if (cur.inside.rows) {
+    box.innerHTML = cur.inside.rows.filter(([, needs]) => !needs || needMet(needs)).map(([label, , t]) => {
+      const v = Object.entries(t).reduce((a, [q, f]) => a + f * values[q], 0);
+      return `<dt>${label}</dt><dd><b>${units === 'in' ? `${+(v / IN).toFixed(2)} in` : `${r(v)} mm`}</b></dd>`;
+    }).join('');
+    return;
+  }
+  const names = Object.keys(cur.inside);
+  const out = names.map(n => r(values[n]));
+  const ins = names.map(n => r(values[n] + Object.entries(cur.inside[n]).reduce((a, [q, f]) => a + f * values[q], 0)));
+  box.innerHTML = `<dt>Outside</dt><dd>${dims(out)}</dd><dt>Inside</dt><dd><b>${dims(ins)}</b></dd>`;
+  box.title = 'Width × depth × height. Inside: ' + names.map(n => `${n} ` + Object.entries(cur.inside[n])
+    .map(([q, f]) => `${f < 0 ? '−' : '+'} ${Math.abs(f) === 1 ? '' : Math.abs(f) + ' × '}${q}`).join(' ')).join(', ');
+}
+
+// ---------- Easy mode ----------
+const isEasy = () => document.body.classList.contains('easy');
+const isSwitch = p => p.module && p.module === p.name;      // a module's on/off switch (bespoke3d.modules)
+// what Easy mode shows: the settings marked easy, or (a design that marks none) all but the advanced ones
+const easyFilter = d => d.params.some(q => q.easy) ? (p => p.easy) : (p => !p.advanced);
+
+// The modules as features: one card per feature that's on, with its everyday settings, and "+ Add a feature"
+// listing the ones that work with this shape. Redrawn only when what's on or offered changes, so a slider
+// being dragged in a card isn't swapped out from under the mouse.
+function renderFeatures() {
+  const host = $('features'); if (!host || !cur) return;
+  const inEasy = easyFilter(cur);
+  const offered = cur.params.filter(p => isSwitch(p) && (!p.needs || needMet(p.needs)));
+  // a feature that's on but doesn't apply (not for this shape, or it clashes: grooves with windows) does nothing.
+  // Here it's turned off, so it can't come back by itself when what it clashed with is removed
+  for (const p of cur.params) if (isSwitch(p) && values[p.name] && !offered.includes(p)) values[p.name] = 0;
+  const sig = offered.map(p => `${p.name}:${values[p.name] ? 1 : 0}`).join();
+  if (host.dataset.sig === sig) return;
+  host.dataset.sig = sig; host.hidden = !offered.length;
+  host.innerHTML = '<div class="phead"><h1>Features</h1></div>';
+  for (const sw of offered.filter(p => values[p.name])) {
+    const card = document.createElement('div'); card.className = 'feature';
+    card.innerHTML = '<div class="fh"><span></span><button type="button" class="x">×</button></div>';
+    card.querySelector('span').textContent = sw.label;
+    if (curCollection && sw.style) card.querySelector('span').prepend(sharedMark());
+    const x = card.querySelector('.x'); x.title = x.ariaLabel = `Remove ${sw.label.toLowerCase()}`;
+    x.onclick = () => { values[sw.name] = 0; scheduleBuild(0); };
+    if (sw.help) { const h = document.createElement('div'); h.className = 'help'; h.textContent = sw.help; card.appendChild(h); }
+    for (const q of cur.params.filter(q => q.module === sw.name && q !== sw && inEasy(q))) {
+      const w = makeParam(q); w.classList.remove('sub'); card.appendChild(w);
+    }
+    host.appendChild(card);
+  }
+  const off = offered.filter(p => !values[p.name]);
+  if (off.length) {
+    const sel = document.createElement('select'); sel.className = 'addfeat'; sel.ariaLabel = 'Add a feature';
+    sel.add(new Option('+ Add a feature…', ''));
+    for (const p of off) { const o = new Option(p.label, p.name); o.title = p.help || ''; sel.add(o); }
+    sel.onchange = () => { if (!sel.value) return; values[sel.value] = 1; scheduleBuild(0); };
+    host.appendChild(sel);
+  }
+}
+
+// settings that belong to a switch only show while that switch is set (see Param.needs)
+const needMet = e => e.split('|').some(alt => alt.split('&').every(t => {
+  t = t.trim();
+  if (t.includes('=')) { const [k, v] = t.split('='); return values[k.trim()] === v.trim(); }
+  return t[0] === '!' ? !values[t.slice(1)] : !!values[t];
+}));
+function updateNeeds() {
+  renderFeatures();
+  document.querySelectorAll('#s-params .param[data-needs]').forEach(w => { w.hidden = !needMet(w.dataset.needs); });
+}
+
+let buildTimer;
+let pendingReframe = false;   // stays set if a later edit reschedules the build before it runs
+function scheduleBuild(ms = 350, reframe = false) {
+  updateDims(); updateNeeds();
+  pendingReframe ||= reframe; clearTimeout(buildTimer);
+  buildTimer = setTimeout(() => { const r = pendingReframe; pendingReframe = false; rebuild(r); }, ms);
+}
+
+async function rebuild(reframe) {
+  if (pick) endPick(); showPart(-1);
+  const seq = ++buildSeq; toast('Building…', 0);
+  try {
+    const meta = await api('/api/build', { design: cur.id, params: values });
+    if (seq !== buildSeq) return;
+    lastBuild = meta;
+    loader.load(meta.stl, geom => {
+      if (seq !== buildSeq) return;
+      geom.rotateX(-Math.PI / 2);
+      setMesh(geom, plainMat, reframe); setPieces(meta.pieces); drawMarkers(scenarioMarkers(meta));
+      $('legend').style.display = 'none'; $('result').style.display = 'none'; activeRun = null; markActiveRun();
+      toast(`Built in ${meta.build_seconds}s`);
+    }, undefined, () => seq === buildSeq && toast('⚠ The model could not be loaded: reload the page', 0));
+    renderPrintInfo(meta);
+    setBuildOk(true);
+  } catch (e) {
+    if (seq !== buildSeq) return;
+    if (e instanceof TypeError && /fetch/i.test(e.message)) e = new Error('the viewer server isn\'t answering. Wait a moment, then reload the page');
+    toast('⚠ Not rebuilt: ' + e.message, 0); setBuildOk(false);
+    $('checks').innerHTML = `<div class="error">${e.message}</div>`;
+    $('run-status').innerHTML = `<span class="error">Fix the shape first: ${e.message}</span>`;
+  }
+}
+function setBuildOk(ok) {
+  $('run').disabled = !ok; $('open').disabled = !ok;
+  if (ok && $('run-status').textContent.startsWith('Fix the shape')) $('run-status').textContent = '';
+}
+
+// filament prices: defaults from the server; your edits are remembered in this browser
+const savedPrices = JSON.parse(localStorage.getItem('filamentPrices') || '{}');
+const priceOf = m => savedPrices[m] ?? MATERIALS[m].price_per_kg;
+function renderPrintInfo(meta) {
+  const [x, y, z] = meta.size_mm, mat = $('pmat').value || 'PLA';
+  const copies = Math.max(1, +$('copies').value || 1), extra = Math.max(0, +$('extra').value || 0) / 100;
+  // Thin-walled parts print almost solid; chunky ones are mostly infill. Estimate the
+  // printed volume as: shell (surface area x 1.2 mm of walls/skins) + infill of the rest.
+  const shell = meta.area_cm2 ? Math.min(meta.volume_cm3, meta.area_cm2 * 0.12) : meta.volume_cm3;
+  const printed = shell + (meta.volume_cm3 - shell) * (Math.min(100, Math.max(0, +$('infill').value)) / 100);
+  const g = printed * MATERIALS[mat].density * copies * (1 + extra);
+  const cost = g / 1000 * priceOf(mat);
+  // Time: plastic volume / average flow, scaled for layer height (thinner layers = slower),
+  // plus ~3 s per layer change and ~6 min of heating/calibration per plate.
+  const lh = +$('layer').value, layers = Math.ceil(z / lh);
+  // throughput scales with line width (nozzle) and layer height; the flow figures are for 0.4 / 0.2
+  const flow = MATERIALS[mat].flow * (lh / 0.2) * (NOZZLE.line / 0.42);
+  const secs = (printed * 1000 * copies) / flow + layers * 3 + 360;
+  const hm = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+  const meters = g / (MATERIALS[mat].density * Math.PI * 0.0875 * 0.0875 * 100); // 1.75 mm filament
+  $('print-info').innerHTML = `<dt>${cur?.inside ? 'Overall size' : 'Size'}</dt><dd>${dims([x, y, z])}</dd>
+    <dt>Filament${copies > 1 ? ` (${copies} copies)` : ''}</dt><dd>${Math.round(g)} g · ${meters.toFixed(0)} m</dd>
+    <dt>Filament cost</dt><dd><b>$${cost.toFixed(2)}</b>${copies > 1 ? ` <span class="muted">($${(cost / copies).toFixed(2)} each)</span>` : ''}</dd>
+    <dt>Share of a 1 kg spool</dt><dd>${(g / 10).toFixed(0)}%</dd>
+    <dt>Est. print time</dt><dd><b>${hm(secs)}</b> <span class="muted">(${layers} layers)</span></dd>`;
+  // design notes (e.g. "corners tightened") come as "warn"; a bed problem as "bad", or "warn" with
+  // bed: true when it only fits turned another way
+  $('checks').innerHTML = meta.checks.map(c => `<div class="${c.level} small">${c.level === 'bad' ? '⚠ ' : 'ⓘ '}${c.text}</div>`).join('')
+    + (meta.checks.some(c => c.level === 'bad' || c.bed) ? '' : `<div class="ok small">Fits a ${dims(BED)} bed</div>`);
+}
+
+// a design with its own infill (sent to the slicer too) sets the estimate's infill while it's open
+let usualInfill = null;
+function infillFor(d) {
+  if (!(cur && cur.slicer?.sparse_infill_density)) usualInfill = $('infill').value;
+  return parseInt(d.slicer?.sparse_infill_density) || usualInfill;
+}
+// leaving a model: anything still on its way for the old one is dropped
+function leaveModel() { clearTimeout(buildTimer); pendingReframe = false; buildSeq++; if (pick) endPick(); showPart(-1); }
+// start: a starting point or saved settings from the gallery, {name, blurb, params, saved}
+async function openDesign(d, btn, start) {
+  leaveFrom(); closeGallery();
+  $('infill').value = infillFor(d);
+  btn ??= document.querySelector(`button.item[data-id="${CSS.escape(d.id)}"]`);
+  cur = d; selectItem(btn); fea = null; currentPreset = start?.saved ? start.name : ''; updateNozzleBadge(); renderProject();
+  // start from the defaults, so settings added to the design since saving get sensible values
+  values = Object.fromEntries(d.params.map(p => [p.name, structuredClone(start?.params[p.name] ?? p.default)]));
+  curCollection = COLLECTIONS.find(c => c.name === start?.collection) || null;
+  if (curCollection) for (const [k, v] of Object.entries(curCollection.style)) if (k in values) values[k] = structuredClone(v);
+  startValues = start ? { name: start.name, saved: !!start.saved, values: structuredClone(values) } : null;
+  $('title').textContent = start ? start.name : d.title;
+  $('desc').textContent = start ? start.blurb || `Your saved ${d.title.toLowerCase()}` : d.description || '';
+  renderParams(d);
+  ['s-params', 's-print'].forEach(id => $(id).style.display = '');
+  $('s-fea').style.display = d.studies.length ? '' : 'none';
+  $('scenario').innerHTML = d.studies.map((s, i) => `<option value="${i}">${s.name}</option>`).join('');
+  applyScenario();
+  $('run-status').textContent = ''; $('prog').style.display = 'none';
+  await rebuild(true);
+  loadRuns();
+}
+
+// ---------- stress runs ----------
+$('run').onclick = async () => {
+  if (!cur) return;
+  $('run').disabled = true; $('prog').style.display = 'block'; $('run-status').textContent = 'Starting…';
+  const bar = $('prog').firstElementChild; bar.style.width = '0';
+  try {
+    const { job } = await api('/api/fea', { design: cur.id, params: values, material: $('mat').value, kg: +$('kg').value, quality: $('quality').value, study: +$('scenario').value });
+    for (;;) {
+      const j = await api(`/api/jobs/${job}`);
+      bar.style.width = j.pct + '%'; $('run-status').textContent = j.msg;
+      if (j.state === 'done') { const data = await (await fetch(j.result)).json(); activeRun = j.result; showRun(data, false); break; }
+      if (j.state === 'error') throw new Error(j.error);
+      await new Promise(r => setTimeout(r, 700));
+    }
+    await loadRuns();
+  } catch (e) { $('run-status').innerHTML = `<span class="error">${e.message}</span>`; }
+  $('run').disabled = false; setTimeout(() => $('prog').style.display = 'none', 800);
+};
+
+$('back').onclick = () => { activeRun = null; rebuild(false); };
+
+async function loadRuns() {
+  const d = cur; if (!d) return;
+  const { runs } = await api(`/api/runs?design=${d.id}`);
+  if (cur !== d) return;      // moved on to another model meanwhile
+  const box = $('runs'); box.innerHTML = runs.length ? '' : '<div class="muted small">No runs yet</div>';
+  const defaults = Object.fromEntries(cur.params.map(p => [p.name, p.default]));
+  for (const r of runs) {
+    const s = r.summary, sf = Math.min(s.safety_factor_layer_adhesion, s.safety_factor_along_layers);
+    const changed = Object.entries(s.params).filter(([k, v]) => defaults[k] !== v).map(([k, v]) => `${k}=${fmt(v)}`);
+    const same = JSON.stringify(s.params) === JSON.stringify(Object.fromEntries(cur.params.map(p => [p.name, values[p.name]])));
+    const el = document.createElement('div'); el.className = 'run'; el.dataset.file = r.file;
+    el.innerHTML = `<div class="t"><span>${s.study_name ? s.study_name + ' · ' : ''}${s.material} · ${s.kg} kg</span><span class="${sf >= 2 ? 'ok' : sf >= 1 ? 'warn' : 'bad'}">${sf}× · ${s.max_deflection_mm} mm</span></div>
+      <div class="p" title="${changed.join(', ')}">${same ? '<span class="tag">current shape</span> ' : ''}${changed.length ? changed.join(', ') : 'default shape'}</div>`;
+    el.onclick = async () => {
+      activeRun = r.file; markActiveRun();
+      const data = await (await fetch(r.file)).json(); showRun(data, false);
+    };
+    box.appendChild(el);
+  }
+  markActiveRun();
+}
+function markActiveRun() { document.querySelectorAll('.run').forEach(e => e.classList.toggle('active', e.dataset.file === activeRun)); }
+
+// ---------- open in slicer ----------
+$('open').onclick = async () => {
+  const app = $('app').value; $('open-status').textContent = 'Opening…';
+  try {
+    const body = { design: cur.id, params: values, app };
+    const r = await api('/api/open', body);
+    $('open-status').textContent = `Opened ${r.opened} in ${app === 'orca' ? 'OrcaSlicer' : 'Bambu Studio'}${r.note || ''}`;
+  } catch (e) { $('open-status').innerHTML = `<span class="error">${e.message}</span>`; }
+};
+
+// ---------- project: several models (each with its own settings) in one slicer file ----------
+let project = JSON.parse(localStorage.getItem('project') || '[]');
+const saveProject = () => { localStorage.setItem('project', JSON.stringify(project)); renderProject(); };
+function renderProject() {
+  $('add-project').disabled = !cur;
+  $('project-actions').style.display = project.length ? '' : 'none';
+  $('project-list').innerHTML = '';
+  project.forEach((it, i) => {
+    const row = document.createElement('div'); row.className = 'pitem';
+    const changed = Object.entries(it.params).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(it.defaults?.[k])).length;
+    row.innerHTML = `<div><div class="n"></div><div class="s"></div></div><button class="x" title="Take it out of the project">×</button>`;
+    row.querySelector('.n').textContent = it.title;
+    row.querySelector('.s').textContent = changed ? `${changed} setting${changed > 1 ? 's' : ''} changed from the defaults` : 'Default settings';
+    row.querySelector('.x').onclick = () => { project.splice(i, 1); saveProject(); };
+    $('project-list').append(row);
+  });
+}
+$('add-project').onclick = () => {
+  if (!cur) return;
+  project.push({ design: cur.id, title: cur.title, params: structuredClone(values),
+                 defaults: Object.fromEntries(cur.params.map(p => [p.name, p.default])) });
+  saveProject();
+  $('project-status').textContent = `Added ${cur.title}, with its settings as they are now.`;
+};
+$('clear-project').onclick = () => { project = []; saveProject(); $('project-status').textContent = ''; };
+$('open-project').onclick = async () => {
+  const app = $('app').value; $('project-status').textContent = 'Building and opening…'; $('open-project').disabled = true;
+  try {
+    const r = await api('/api/open_project', { items: project.map(({ design, params }) => ({ design, params })), app });
+    $('project-status').textContent = `Opened ${r.pieces} pieces in ${app === 'orca' ? 'OrcaSlicer' : 'Bambu Studio'}${r.note || ''}`;
+  } catch (e) { $('project-status').innerHTML = `<span class="error"></span>`; $('project-status').firstChild.textContent = e.message; }
+  $('open-project').disabled = false;
+};
+renderProject();
+
+// ---------- scenarios ----------
+function scenarioMarkers(meta) {
+  const m = meta && meta.markers;
+  return Array.isArray(m) ? m[+$('scenario').value || 0] : m;
+}
+function applyScenario() {
+  if (!cur || !cur.studies.length) return;
+  const s = cur.studies[+$('scenario').value || 0];
+  $('kg').value = s.default_kg; $('study-note').textContent = s.note;
+  if (lastBuild && mesh && mesh.material === plainMat) drawMarkers(scenarioMarkers(lastBuild));
+}
+$('scenario').onchange = applyScenario;
+
+// ---------- toggles ----------
+$('k-flip').onchange = e => { flips[flipKey()] = e.target.checked; localStorage.setItem('flips', JSON.stringify(flips)); applyFlip(); };
+$('k-markers').onchange = e => markers.visible = e.target.checked && !isEasy();
+$('k-spin').onchange = e => controls.autoRotate = e.target.checked;
+$('k-wire').onchange = e => { plainMat.wireframe = heatMat.wireframe = e.target.checked; };
+$('k-grid').onchange = e => grid.visible = e.target.checked;
+const refreshPrint = () => lastBuild && renderPrintInfo(lastBuild);
+$('pmat').onchange = () => { $('mat').value = $('pmat').value; $('price').value = priceOf($('pmat').value); refreshPrint(); };
+$('mat').onchange = () => { $('pmat').value = $('mat').value; $('price').value = priceOf($('mat').value); refreshPrint(); };
+$('price').oninput = () => {
+  savedPrices[$('pmat').value] = +$('price').value;
+  localStorage.setItem('filamentPrices', JSON.stringify(savedPrices)); refreshPrint();
+};
+$('copies').oninput = refreshPrint; $('extra').oninput = refreshPrint;
+$('layer').onchange = refreshPrint; $('infill').oninput = refreshPrint;
+
+// ---------- printer setup (saved by the server in setup.json) ----------
+let SETUP = null, NOZZLES = {}, NOZZLE = { nozzle: 0.4, line: 0.42, layer: 0.2 };
+const PRINTERS = [   // build volumes, mm (X, Y, Z): check yours, and type it in if it's not here
+  ['Bambu H2D / H2S', [340, 320, 325]], ['Bambu H2D (single nozzle)', [350, 320, 325]],
+  ['Bambu H2S', [340, 320, 340]], ['Bambu X1 / P1 / A1', [256, 256, 256]], ['Bambu A1 mini', [180, 180, 180]],
+  ['Prusa MK4 / MK4S', [250, 210, 220]], ['Prusa CORE One', [250, 220, 270]], ['Prusa MINI', [180, 180, 180]],
+  ['Prusa XL', [360, 360, 360]], ['Creality Ender-3 V3 / K1', [220, 220, 250]], ['Creality K1 Max', [300, 300, 300]],
+  ['Elegoo Neptune 4 / 4 Pro', [225, 225, 265]],
+];
+function applySetup(info) {
+  SETUP = info.setup; NOZZLES = info.nozzles; BED = SETUP.bed_mm;
+  showMode(SETUP.mode);
+  NOZZLE = { nozzle: SETUP.nozzle, ...NOZZLES[String(SETUP.nozzle)] };
+  $('setup-sum').textContent = `${SETUP.printer} · ${SETUP.nozzle} mm nozzle`;
+  if (typeof updateNozzleBadge === 'function') updateNozzleBadge();
+  // layer heights that suit this nozzle (30-70% of its size); the standard one is selected
+  const lh = $('layer'), want = NOZZLE.layer;
+  lh.innerHTML = [0.3, 0.4, 0.5, 0.6, 0.7].map(f => {
+    const v = +(SETUP.nozzle * f).toFixed(2);
+    const tag = Math.abs(v - want) < 0.005 ? ' standard' : f < 0.5 ? ' fine' : f > 0.6 ? ' draft' : '';
+    return `<option value="${v}"${Math.abs(v - want) < 0.005 ? ' selected' : ''}>${v.toFixed(2)} mm${tag}</option>`;
+  }).join('');
+}
+// note on the model view: designs whose walls etc. follow the nozzle say which one they're set up for
+function updateNozzleBadge() {
+  const b = $('nozzle-badge');
+  b.hidden = !(cur && cur.nozzle_aware && SETUP);
+  if (!b.hidden) b.innerHTML = `Optimized for a <b>${SETUP.nozzle} mm nozzle</b> · ${NOZZLE.line} mm lines, ${NOZZLE.layer} mm layers`;
+}
+$('nozzle-badge').onclick = () => openSetup();
+
+// welcome: the first run, before anything else (there's no setup.json yet): it can't be skipped
+let welcome = false;
+function openSetup(first = false) {
+  welcome = first;
+  $('setup-title').textContent = first ? 'Welcome! First, which printer do you have?' : 'Printer setup';
+  $('su-intro').hidden = !first; $('su-cancel').hidden = first;
+  $('su-save').textContent = first ? 'Start' : 'Save';
+  const sel = $('su-printer'), bedOf = n => PRINTERS.find(([m]) => m === n)?.[1].join();
+  const match = bedOf(SETUP.printer) === SETUP.bed_mm.join() ? [SETUP.printer]
+    : PRINTERS.find(([, b]) => b.join() === SETUP.bed_mm.join());
+  sel.innerHTML = PRINTERS.map(([n]) => `<option>${n}</option>`).join('') + '<option>Custom</option>';
+  sel.value = match ? match[0] : 'Custom';
+  document.querySelector(`input[name=su-mode][value=${SETUP.mode}]`).checked = true;
+  // packs that can be switched (yours is always on)
+  const extra = (SETUP.pack_list || []).filter(p => !p.always);
+  $('su-packs').hidden = !extra.length;
+  $('su-pack-list').innerHTML = '';
+  for (const p of extra) {
+    const l = document.createElement('label');
+    l.innerHTML = `<input type="checkbox" name="su-pack"> <span><span class="t"></span> <span class="muted"></span></span>`;
+    l.querySelector('input').value = p.name; l.querySelector('input').checked = p.on;
+    l.querySelector('.t').textContent = p.title; l.querySelector('.muted').textContent = p.description ? '· ' + p.description : '';
+    $('su-pack-list').appendChild(l);
+  }
+  [$('su-x').value, $('su-y').value, $('su-z').value] = SETUP.bed_mm;
+  $('su-nozzle').innerHTML = Object.keys(NOZZLES).map(n => `<option value="${n}"${+n === SETUP.nozzle ? ' selected' : ''}>${(+n).toFixed(1)} mm${+n === 0.4 ? ' (standard)' : ''}</option>`).join('');
+  $('su-error').textContent = ''; noteSetup(); $('setup').showModal();
+}
+function noteSetup() {
+  const z = NOZZLES[$('su-nozzle').value];
+  $('su-note').textContent = `Walls are set in whole ${z.line} mm lines and floors in ${z.layer} mm layers, with a ${z.bevel} mm bottom bevel. `
+    + 'Not sure? 0.4 mm is the nozzle most printers come with.';
+}
+$('setup-btn').onclick = () => openSetup();
+$('su-cancel').onclick = () => $('setup').close();
+$('setup').addEventListener('cancel', e => { if (welcome) e.preventDefault(); });     // Esc can't skip the welcome
+$('su-nozzle').onchange = noteSetup;
+$('su-printer').onchange = () => {
+  const p = PRINTERS.find(([n]) => n === $('su-printer').value);
+  if (p) [$('su-x').value, $('su-y').value, $('su-z').value] = p[1];
+};
+['su-x', 'su-y', 'su-z'].forEach(id => $(id).oninput = () => {
+  const bed = [+$('su-x').value, +$('su-y').value, +$('su-z').value].join();
+  if (PRINTERS.find(([n]) => n === $('su-printer').value)?.[1].join() === bed) return;     // still the one picked
+  const p = PRINTERS.find(([, b]) => b.join() === bed); $('su-printer').value = p ? p[0] : 'Custom';
+});
+$('setup').querySelector('form').onsubmit = async e => {
+  e.preventDefault();
+  const body = { printer: $('su-printer').value, nozzle: +$('su-nozzle').value,
+                 bed_mm: [+$('su-x').value, +$('su-y').value, +$('su-z').value],
+                 mode: document.querySelector('input[name=su-mode]:checked').value,
+                 packs: Object.fromEntries([...document.querySelectorAll('input[name=su-pack]')].map(i => [i.value, i.checked])) };
+  try { await api('/api/setup', body); } catch (err) { $('su-error').textContent = err.message; return; }
+  const first = welcome; welcome = false;
+  $('setup').close();
+  await reloadDesigns();
+  renderList(null);                             // packs switched on or off change the list
+  if (!$('gallery').hidden) renderGallery();
+  if (first || !cur) startScreen();
+  toast(`Set up for ${body.printer}, ${body.nozzle} mm nozzle`, 2500);
+};
+
+// ---------- Easy / Advanced (saved in setup.json, like the printer) ----------
+function showMode(mode) {
+  const was = isEasy();
+  document.body.classList.toggle('easy', mode === 'easy');
+  document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mode));
+  markers.visible = $('k-markers').checked && !isEasy();
+  if (cur && was !== isEasy()) renderParams(cur);     // same model, same settings: only what's shown changes
+}
+document.querySelectorAll('#mode button').forEach(b => b.onclick = async () => {
+  if (b.dataset.m === SETUP.mode) return;
+  showMode(b.dataset.m);
+  try { SETUP = (await api('/api/setup', { mode: b.dataset.m })).setup; } catch (e) { toast(`Couldn't save the mode: ${e.message}`, 3000); }
+  if (!cur && !lastBuild) startScreen();
+});
+// with nothing open yet: Easy starts from the gallery, Advanced from the first design
+function startScreen() {
+  if (isEasy()) openGallery();
+  else { closeGallery(); const b = document.querySelector('#designs button.item'); if (b && !cur) b.click(); }
+}
+
+// ---------- gallery: what are you making? ----------
+// cards for the starting points (saved settings with a blurb), your own saved settings and the other designs,
+// each with a picture of the model, drawn here from its build and kept in this browser
+const thumbs = JSON.parse(localStorage.getItem('thumbs') || '{}');
+let thumbRun = 0, thumbR = null;
+const thumbScene = new THREE.Scene();
+thumbScene.add(new THREE.HemisphereLight(0xdde6ff, 0x30333a, 1.2));
+{ const k = new THREE.DirectionalLight(0xffffff, 2.2); k.position.set(1, 2, 1.5); thumbScene.add(k);
+  const r = new THREE.DirectionalLight(0x88aaff, 0.8); r.position.set(-2, 1, -1); thumbScene.add(r); }
+
+function openGallery() {
+  $('gallery').hidden = false; $('back-btn').hidden = false;
+  $('g-close').hidden = !cur && !lastBuild;
+  $('g-sub').textContent = SETUP ? `Sized for your ${SETUP.printer} (${dims(BED)} plate) with a ${SETUP.nozzle} mm nozzle.` : '';
+  renderGallery();
+}
+function closeGallery() {
+  if ($('gallery').hidden) return;
+  $('gallery').hidden = true; thumbRun++;     // stops drawing pictures
+}
+// always the gallery, from the top (going back to the model is "Back to your model")
+$('gallery-btn').onclick = () => { openGallery(); $('gallery').scrollTop = 0; };
+// Back: from a model to the gallery. Leaving the gallery for a model adds a step to the browser's history, so the
+// browser's own back button (or a mouse's back button) does the same as "← Back"
+function leaveFrom() {
+  leaveModel();
+  if (!$('gallery').hidden && !history.state?.model) history.pushState({ model: 1 }, '');
+}
+$('back-btn').onclick = () => history.state?.model ? history.back() : openGallery();
+addEventListener('popstate', () => { if ($('gallery').hidden) openGallery(); });
+$('g-close').onclick = closeGallery;
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('gallery').hidden && (cur || lastBuild)) closeGallery(); });
+
+async function renderGallery() {
+  const host = $('g-body'); host.innerHTML = '<div class="muted">Loading…</div>';
+  let g;
+  try { g = await api('/api/gallery'); } catch (e) { host.innerHTML = `<div class="error"></div>`; host.firstChild.textContent = e.message; return; }
+  host.innerHTML = '';
+  const queue = [];
+  const section = (title, note, items) => {
+    if (!items.length) return;
+    const h = document.createElement('h1'); h.textContent = title; host.appendChild(h);
+    if (note) { const n = document.createElement('div'); n.className = 'muted small'; n.textContent = note; host.appendChild(n); }
+    const grid = document.createElement('div'); grid.className = 'cards'; host.appendChild(grid);
+    for (const it of items) {
+      const d = DESIGNS.find(x => x.id === it.design); if (!d) continue;
+      const card = document.createElement('button'); card.type = 'button'; card.className = 'card' + (it.svg ? ' new' : '');
+      card.innerHTML = `<div class="pic">${it.svg || '<span>…</span>'}</div><div class="t"></div><div class="b"></div>`;
+      card.querySelector('.t').textContent = it.name;
+      card.querySelector('.b').textContent = it.blurb;
+      card.onclick = it.open || (() => openDesign(DESIGNS.find(x => x.id === it.design), null, it.start));
+      grid.appendChild(card);
+      if (!it.svg) queue.push({ pic: card.querySelector('.pic'), design: it.design, params: it.start?.params || {} });
+    }
+    return h;
+  };
+  COLLECTIONS = g.collections;
+  const ROUND_SVG = '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><ellipse cx="32" cy="14" rx="20" ry="6"/><path d="M12 14l4 38q0 6 16 6t16-6l4-38"/></svg>';
+  const BOX_SVG = '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M10 22l22-10 22 10-22 10z"/><path d="M10 22v22l22 10 22-10V22M32 32v22"/></svg>';
+  const UPLOAD_SVG = '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M32 42V14M20 26l12-12 12 12"/><path d="M12 40v10h40V40"/></svg>';
+  const PLUS_SVG = '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M32 16v32M16 32h32"/></svg>';
+  section('Build your own', 'Measure what it holds or where it goes, and it\'s made to fit.', [
+    { design: 'container', name: 'Round container', blurb: 'A cup, pot or holder, straight or tapered', svg: ROUND_SVG, open: () => openWizard('Round') },
+    { design: 'container', name: 'Square or rectangular', blurb: 'A box, tray or bin, stackable', svg: BOX_SVG, open: () => openWizard('Rectangular') },
+    { design: 'container', name: 'Your own model', blurb: 'Import an STL or 3MF (or drop it here) to resize, cut, drill or label it',
+      svg: UPLOAD_SVG, open: () => $('import-file').click() },
+  ]);
+  for (const c of g.collections) {
+    const h = section(c.name, `A collection: its pieces share their corners, walls and patterns.`, [
+      ...c.items.map(i => ({ design: i.design, name: i.name, blurb: DESIGNS.find(x => x.id === i.design)?.title || '',
+                             start: { name: i.name, params: { ...i.params, ...c.style }, collection: c.name, saved: true } })),
+      { design: 'container', name: 'New piece in this style', blurb: 'Round or square, made to measure', svg: PLUS_SVG,
+        open: () => openWizard('Rectangular', c.name) }]);
+    const head = document.createElement('div'); head.className = 'colhead'; h.before(head); head.appendChild(h);
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'btn ghost del'; del.textContent = 'Delete collection';
+    del.onclick = async () => {       // two clicks, like deleting saved settings
+      if (!del.dataset.armed) { del.dataset.armed = 1; del.textContent = 'Sure? Click again'; setTimeout(() => { delete del.dataset.armed; del.textContent = 'Delete collection'; }, 3000); return; }
+      try { await api('/api/collections/delete', { name: c.name }); toast(`Deleted the collection “${c.name}”`); renderGallery(); }
+      catch (e) { toast(`Couldn't delete: ${e.message}`, 3000); }
+    };
+    head.appendChild(del);
+  }
+  section('Start from an example', 'Pick the closest one, then change its size and features.',
+    g.starts.map(s => ({ design: s.design, name: s.name, blurb: s.blurb, start: s })));
+  section('Your saved designs', '', g.saved.map(s => ({ design: s.design, name: s.name, blurb: s.title, start: { ...s, saved: true } })));
+  // their first sentence (cut to two lines on the card)
+  const firstLine = t => (t || '').split(/(?<=[.:])\s/)[0].replace(/[.:]$/, '');
+  const other = o => ({ design: o.design, name: o.title, blurb: firstLine(o.description) || o.section });
+  section('Other things', '', g.others.filter(o => !o.pack).map(other));
+  for (const p of SETUP.pack_list || [])        // then each switched-on pack's, under its name
+    section(p.title, p.description, g.others.filter(o => o.pack === p.name).map(other));
+  section('Start blank', 'Every shape and feature, from the plain defaults.',
+    g.blank.map(b => ({ design: b.design, name: `Blank ${b.title.toLowerCase()}`, blurb: 'Round or rectangular, any features' })));
+  drawThumbs(queue);
+}
+
+// ---------- collections: pieces that share one style ----------
+// A collection keeps the settings marked style (radii, walls, grooves, windows...) once; each piece keeps the rest.
+// Opening a piece puts the collection's style on it; saving it saves the style too, so the others follow.
+const sharedMark = () => { const m = document.createElement('span'); m.className = 'mark'; m.textContent = '◆';
+  m.title = 'Shared by every piece in the collection'; return m; };
+async function loadCollections() {
+  try { COLLECTIONS = (await api('/api/collections')).collections; } catch { COLLECTIONS = []; }
+}
+// the style settings that apply to this piece (a round pot has no say over the bins' windows)
+function pieceStyle() {
+  return Object.fromEntries(cur.params.filter(p => p.style && (!p.needs || needMet(p.needs))).map(p => [p.name, values[p.name]]));
+}
+async function saveToCollection(colName, piece) {
+  const params = Object.fromEntries(cur.params.filter(p => !p.style).map(p => [p.name, values[p.name]]));
+  COLLECTIONS = (await api('/api/collections', { name: colName, design: cur.id, style: pieceStyle(),
+                                                 item: { name: piece, params } })).collections;
+  curCollection = COLLECTIONS.find(c => c.name === colName) || null; currentPreset = piece;
+  const others = (curCollection?.items.length || 1) - 1;
+  toast(others ? `Saved “${piece}” in ${colName}: ${others > 1 ? `its ${others} other pieces share` : 'its other piece shares'} this style`
+    : `Saved “${piece}” in ${colName}`, 3500);
+  renderParams(cur);
+}
+function renderCollectionRow(d, s) {
+  const box = document.createElement('div'); box.className = 'collection';
+  box.innerHTML = `<label class="muted small" for="col-sel">Collection</label><select id="col-sel"></select>
+    <div class="newcol" hidden><input type="text" maxlength="60" placeholder="Name the collection" aria-label="Collection name">
+      <button type="button" class="btn ghost">Create</button></div><div class="muted small note"></div>`;
+  const sel = box.querySelector('select'), nc = box.querySelector('.newcol'), inp = nc.querySelector('input');
+  sel.add(new Option('Not in a collection', ''));
+  for (const c of COLLECTIONS) sel.add(new Option(`${c.name} (${c.items.length} piece${c.items.length === 1 ? '' : 's'})`, c.name));
+  sel.add(new Option('New collection from this…', '+new'));
+  sel.value = curCollection?.name || '';
+  if (curCollection) {
+    const inIt = curCollection.items.some(i => i.name === currentPreset);
+    box.querySelector('.note').innerHTML = `Settings marked <span class="mark">◆</span>are shared by the collection. ` +
+      (inIt ? 'Save to update every piece.' : 'Save to add this piece; its style then goes to them all.');
+  }
+  sel.onchange = () => {
+    nc.hidden = sel.value !== '+new';
+    if (sel.value === '+new') { inp.focus(); return; }
+    curCollection = COLLECTIONS.find(c => c.name === sel.value) || null;
+    if (curCollection) for (const [k, v] of Object.entries(curCollection.style)) if (k in values) values[k] = structuredClone(v);
+    renderParams(d); scheduleBuild(0);
+  };
+  const create = async () => {
+    const n = inp.value.trim(); if (!n) { inp.focus(); return; }
+    if (COLLECTIONS.some(c => c.name === n)) { toast(`There's already a collection called “${n}”`, 3000); return; }
+    try { await saveToCollection(n, currentPreset || $('title').textContent); }
+    catch (e) { toast(`Couldn't make it: ${e.message}`, 3000); }
+  };
+  nc.querySelector('button').onclick = create;
+  inp.onkeydown = e => { if (e.key === 'Enter') create(); };
+  s.appendChild(box);
+}
+
+// ---------- made to measure: a container from a few measurements ----------
+const WZ_FIELDS = {     // [key, label, required, default mm]
+  around: {
+    Round: [['top', 'Across the top (widest)', 1], ['bottom', 'Across the bottom (empty: straight)', 0],
+            ['h', 'Height', 1], ['gap', 'Room around it, each side', 1, 2]],
+    Rectangular: [['w', 'Width', 1], ['d', 'Depth (front to back)', 1], ['h', 'Height', 1], ['gap', 'Room around it, each side', 1, 2]],
+  },
+  space: [['w', 'Width of the space', 1], ['d', 'Depth of the space', 1], ['h', 'Height of the space', 1],
+          ['gap', 'Gap to leave, each side', 1, 1], ['above', 'Room to leave above', 1, 0]],
+};
+const wzShape = () => document.querySelector('input[name=wz-shape]:checked')?.value || 'Round';
+const wzFit = () => document.querySelector('input[name=wz-fit]:checked').value;
+function openWizard(shape = 'Round', collection = '') {
+  document.querySelector(`input[name=wz-shape][value=${shape}]`).checked = true;
+  $('wz-col').innerHTML = '<option value="">None</option>' + COLLECTIONS.map(c => `<option></option>`).join('');
+  [...$('wz-col').options].slice(1).forEach((o, i) => { o.value = o.textContent = COLLECTIONS[i].name; });
+  $('wz-col').value = collection; $('wz-col-row').hidden = !COLLECTIONS.length;
+  $('wz-error').textContent = ''; drawWizard(); $('wizard').showModal();
+  $('wz-fields').querySelector('input')?.focus();
+}
+function drawWizard() {
+  const shape = wzShape(), fit = wzFit(), u = units === 'in' ? 'in' : 'mm';
+  const old = Object.fromEntries([...$('wz-fields').querySelectorAll('input')].map(i => [i.name, i.value]));
+  const fields = fit === 'around' ? WZ_FIELDS.around[shape] : WZ_FIELDS.space;
+  $('wz-title').textContent = `${shape === 'Round' ? 'A round container' : 'A box'} made to measure`;
+  $('wz-fields').innerHTML = fields.map(([k, label]) => `<label>${label} (${u})<input type="number" name="${k}" min="0" step="any"></label>`).join('')
+    + `<div class="hint">${fit === 'around'
+      ? 'Measure the thing that goes in it: the inside is made that size, plus the room around it.'
+      : 'Measure the space: the outside is made to fit it. On a shelf, leave about 30 mm above a bin to reach in.'}</div>`;
+  for (const [k, , , def] of fields) {
+    const inp = $('wz-fields').querySelector(`input[name=${k}]`);
+    inp.value = old[k] ?? (def == null ? '' : u === 'in' ? +(def / IN).toFixed(2) : def);
+  }
+  $('wz-stack-row').hidden = shape !== 'Rectangular';
+}
+document.querySelectorAll('input[name=wz-shape], input[name=wz-fit]').forEach(r => r.onchange = drawWizard);
+$('wz-cancel').onclick = () => $('wizard').close();
+$('wizard').querySelector('form').onsubmit = e => {
+  e.preventDefault();
+  const shape = wzShape(), fit = wzFit(), d = DESIGNS.find(x => x.id === 'container');
+  const col = COLLECTIONS.find(c => c.name === $('wz-col').value) || null;
+  const fields = fit === 'around' ? WZ_FIELDS.around[shape] : WZ_FIELDS.space, m = {};
+  for (const [k, label, req] of fields) {
+    const raw = $('wz-fields').querySelector(`input[name=${k}]`).value.trim();
+    if (raw === '') { if (req) { $('wz-error').textContent = `Fill in: ${label.toLowerCase()}`; return; } continue; }
+    m[k] = +raw * (units === 'in' ? IN : 1);
+  }
+  const prm = n => d.params.find(p => p.name === n), r1 = v => Math.round(v * 10) / 10;
+  const wall = col?.style.wall ?? prm('wall').default, floor = prm('floor').default;
+  // plain to start (the features go on in the editor), then the collection's look on top
+  const out = Object.fromEntries(d.params.filter(isSwitch).map(p => [p.name, 0]));
+  out.shape = shape;
+  if (shape === 'Round') {
+    Object.assign(out, { bottom: 'Closed', tapered: 0 });
+    if (fit === 'around') {
+      Object.assign(out, { measure: 'Inside', inside: r1(m.top + 2 * m.gap), height: r1(m.h + floor) });
+      if (m.bottom && Math.abs(m.bottom - m.top) >= 1) Object.assign(out, { tapered: 1, bottom_inside: r1(m.bottom + 2 * m.gap) });
+    } else Object.assign(out, { measure: 'Outside', diameter: r1(Math.min(m.w, m.d) - 2 * m.gap), height: r1(m.h - m.above) });
+  } else {
+    Object.assign(out, fit === 'around'
+      ? { width: r1(m.w + 2 * (m.gap + wall)), depth: r1(m.d + 2 * (m.gap + wall)), height: r1(m.h + floor) }
+      : { width: r1(m.w - 2 * m.gap), depth: r1(m.d - 2 * m.gap), height: r1(m.h - m.above) });
+    out.stack = $('wz-stack').checked ? 1 : 0;
+  }
+  if (col) Object.assign(out, col.style);
+  for (const [k, v] of Object.entries(out)) {      // the design's own limits, said plainly rather than quietly clamped
+    const p = prm(k);
+    if (p?.kind === 'number' && v < p.min) { $('wz-error').textContent = `That makes the ${p.label.toLowerCase()} ${len(v)}: the smallest it can be is ${len(p.min)}`; return; }
+  }
+  const sz = fit === 'around' ? (shape === 'Round' ? [m.top, m.h] : [m.w, m.d, m.h]) : [m.w, m.d, m.h];
+  const what = sz.map(v => units === 'in' ? +(v / IN).toFixed(2) : r1(v)).join(' × ') + (units === 'in' ? ' in' : ' mm');
+  $('wizard').close();
+  openDesign(d, null, { name: shape === 'Round' ? 'My round container' : 'My box', collection: col?.name, params: out,
+    blurb: fit === 'around' ? `Made to hold something ${what}${shape === 'Round' ? ' (across × high)' : ''}` : `Made to fit a ${what} space` });
+};
+
+// one at a time, after the cards are up. Builds are shared with the viewer (cached by the server), so a
+// picture costs a build only the first time; picking a card stops the rest
+async function drawThumbs(queue) {
+  const run = ++thumbRun, nozzle = SETUP?.nozzle;
+  const quick = it => `${it.design}|${nozzle}|${JSON.stringify(it.params)}`;
+  // each picture is kept with the model's size (each piece's, when it prints in pieces), so a card can say when
+  // it's too big for the printer in any orientation: checked here, as the printer can change
+  const fits = size => [...size].sort((a, b) => a - b).every((s, k) => s <= [...BED].sort((a, b) => a - b)[k] + 1e-6);
+  const show = (it, t) => {
+    it.pic.innerHTML = ''; const img = new Image(); img.alt = ''; img.src = t.url; it.pic.appendChild(img);
+    if (!t.sizes.every(fits)) {
+      const tag = document.createElement('span'); tag.className = 'toobig'; tag.textContent = 'Too big for your printer: shrink it to fit';
+      it.pic.appendChild(tag);
+    }
+  };
+  const later = [];
+  for (const it of queue) (thumbs[quick(it)]?.url ? show(it, thumbs[quick(it)]) : later.push(it));
+  for (const it of later) {
+    if (run !== thumbRun) return;
+    try {
+      const meta = await api('/api/build', { design: it.design, params: it.params });
+      if (run !== thumbRun) return;
+      const geom = await loader.loadAsync(meta.stl);
+      if (run !== thumbRun) return;
+      const sizes = meta.piece_sizes?.length ? meta.piece_sizes.map(([, s]) => s) : [meta.size_mm];
+      const t = { url: drawThumb(geom), sizes }; geom.dispose();
+      thumbs[quick(it)] = t; show(it, t);
+      const keys = Object.keys(thumbs);
+      for (const k of keys.slice(0, Math.max(0, keys.length - 80))) delete thumbs[k];      // keep the latest 80
+      try { localStorage.setItem('thumbs', JSON.stringify(thumbs)); } catch { /* full: they're redrawn next time */ }
+    } catch (e) { it.pic.innerHTML = '<span>No picture</span>'; it.pic.title = e.message; }
+  }
+}
+function drawThumb(geom) {
+  if (!thumbR) {
+    thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    thumbR.setPixelRatio(1); thumbR.setSize(400, 300, false);
+  }
+  geom.rotateX(-Math.PI / 2);
+  if (!geom.index) creasedNormals(geom); else geom.computeVertexNormals();
+  geom.computeBoundingBox(); const c = new THREE.Vector3(); geom.boundingBox.getCenter(c); geom.translate(-c.x, -c.y, -c.z);
+  geom.computeBoundingSphere();
+  const r = geom.boundingSphere.radius, cam = new THREE.PerspectiveCamera(30, 4 / 3, r / 100, r * 100);
+  cam.position.copy(new THREE.Vector3(1.3, 0.95, 1.65).normalize().multiplyScalar(r / Math.sin(15 * Math.PI / 180) * 0.92));
+  cam.lookAt(0, 0, 0);
+  const m = new THREE.Mesh(geom, plainMat); thumbScene.add(m);
+  thumbR.render(thumbScene, cam); thumbScene.remove(m);
+  return thumbR.domElement.toDataURL('image/webp', 0.85);
+}
+// After a setup change the designs' defaults (walls, floors) can change. Settings you hadn't
+// changed follow the new defaults; ones you had changed are kept (the server snaps them to whole lines).
+async function reloadDesigns() {
+  const old = cur && Object.fromEntries(cur.params.map(p => [p.name, p.default]));
+  const info = await api('/api/designs');
+  DESIGNS = info.designs; applySetup(info);
+  if (!cur) return;
+  const d = DESIGNS.find(x => x.id === cur.id); if (!d) return;
+  cur = d;
+  values = Object.fromEntries(d.params.map(p => [p.name,
+    JSON.stringify(values[p.name]) === JSON.stringify(old[p.name]) || !(p.name in values) ? structuredClone(p.default) : values[p.name]]));
+  renderParams(d); scheduleBuild(0);
+}
+
+// ---------- boot ----------
+let BED = [256, 256, 256];
+const info = await api('/api/designs');
+DESIGNS = info.designs; MATERIALS = info.materials; applySetup(info);
+$('mat').innerHTML = $('pmat').innerHTML = Object.keys(MATERIALS).map(m => `<option>${m}</option>`).join('');
+$('price').value = priceOf('PLA');
+// the main list first, then each design section under its own heading
+const listOf = {};
+const packTitle = name => (SETUP.pack_list || []).find(p => p.name === name)?.title || name;
+function sectionList(name) {
+  if (!name) return $('designs');
+  if (!listOf[name]) {
+    const h = document.createElement('h1'); h.textContent = name;
+    listOf[name] = document.createElement('div');
+    $('sections').append(h, listOf[name]);
+  }
+  return listOf[name];
+}
+function renderList(openId) {
+  $('designs').innerHTML = $('sections').innerHTML = '';
+  for (const k of Object.keys(listOf)) delete listOf[k];
+  // a pack's designs and models under the pack's name; your imports under Imported
+  const sectionOf = d => d.pack && !d.removable ? packTitle(d.pack) : d.section;
+  const order = d => d.imported && d.removable ? 3 : d.pack ? 2 : d.section ? 1 : 0;
+  [...DESIGNS].sort((x, y) => order(x) - order(y)).forEach((d, i) => {
+  const b = document.createElement('button'); b.className = 'item'; b.textContent = d.title; b.dataset.id = d.id;
+  // look the design up by id: a setup change reloads DESIGNS with new defaults
+  b.onclick = () => openDesign(DESIGNS.find(x => x.id === d.id), b); sectionList(sectionOf(d)).appendChild(b);
+  if (openId ? d.id === openId : openId === undefined && i === 0 && boot) openDesign(d, b);
+  if (cur && d.id === cur.id) b.classList.add('active');
+  });
+}
+// first run: the printer (and Easy or Advanced) before anything else. Then Easy starts from the gallery
+const boot = !SETUP.first_run && !isEasy();
+await loadCollections();
+renderList();
+if (SETUP.first_run) openSetup(true); else if (isEasy()) openGallery();
+
+// import an STL or a 3MF: the button or the gallery's card, or drop a file on the model or the gallery
+async function importFile(file) {
+  if (!/\.(stl|3mf)$/i.test(file.name)) { toast('⚠ Only .stl and .3mf files can be imported', 4000); return; }
+  toast(`Importing ${file.name}…`, 0);
+  try {
+    const r = await fetch('/api/import?name=' + encodeURIComponent(file.name),
+      { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error);
+    DESIGNS = (await api('/api/designs')).designs; renderList(j.id);
+  } catch (e) { toast('⚠ Not imported: ' + e.message, 8000); }
+}
+$('import-btn').onclick = () => $('import-file').click();
+$('import-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); };
+for (const el of [$('stage'), $('gallery')]) {
+  el.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+  el.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) importFile(f); });
+}
+</script>
+</body>
+</html>

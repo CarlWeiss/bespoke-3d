@@ -1,0 +1,5 @@
+{
+  "title": "Experimental",
+  "description": "Print-fit tests and early example models: handy for trying things out, not polished.",
+  "default": false
+}

@@ -1,0 +1,111 @@
+{
+  "Pen holder": {
+    "params": {
+      "shape": "Round"
+    },
+    "saved": "2026-12-14 12:00",
+    "blurb": "A round cup with grooves, for pens, brushes and tools.",
+    "order": 1
+  },
+  "Pantry bin": {
+    "params": {
+      "shape": "Rectangular",
+      "width": 153,
+      "depth": 293,
+      "height": 127
+    },
+    "saved": "2026-12-14 12:00",
+    "blurb": "Shelf bin with a front scoop, see-through windows and a label holder.",
+    "order": 5
+  },
+  "Cover pot - 6 in nursery pot": {
+    "params": {
+      "measure": "Inside",
+      "inside": 158,
+      "tapered": 1,
+      "bottom_inside": 127,
+      "height": 150,
+      "selfwater": 0,
+      "bottom": "Closed",
+      "flutes": 14,
+      "flute_depth": 1.2,
+      "band_top": 10,
+      "band_bottom": 6,
+      "fuzzy": 0,
+      "saucer": 0,
+      "shape": "Round",
+      "grooves": 1
+    },
+    "saved": "2026-12-12 12:00",
+    "blurb": "A decorative outer pot that a 6 in nursery pot drops into.",
+    "order": 4
+  },
+  "Plant pot 6 in - drainage hole and saucer": {
+    "params": {
+      "measure": "Outside",
+      "diameter": 152,
+      "tapered": 1,
+      "bottom_diameter": 114,
+      "height": 135,
+      "selfwater": 0,
+      "bottom": "With a hole",
+      "hole": 25,
+      "flutes": 12,
+      "flute_width": 4,
+      "flute_depth": 0.8,
+      "band_top": 10,
+      "band_bottom": 6,
+      "fuzzy": 0,
+      "saucer": 1,
+      "saucer_height": 20,
+      "saucer_gap": 5,
+      "saucer_ribs": 3,
+      "shape": "Round",
+      "grooves": 1
+    },
+    "saved": "2026-12-12 12:00",
+    "blurb": "Tapered pot with a drainage hole and its own drip saucer.",
+    "order": 2
+  },
+  "Self-watering pot 6 in": {
+    "params": {
+      "measure": "Outside",
+      "diameter": 160,
+      "tapered": 1,
+      "bottom_diameter": 128,
+      "height": 150,
+      "selfwater": 1,
+      "reservoir": 30,
+      "wick_leg": 35,
+      "insert_gap": 3,
+      "overflow": 1,
+      "flutes": 12,
+      "flute_depth": 1.2,
+      "band_top": 10,
+      "band_bottom": 6,
+      "fuzzy": 0,
+      "saucer": 0,
+      "shape": "Round",
+      "grooves": 1
+    },
+    "saved": "2026-12-12 12:00",
+    "blurb": "A pot with a water reservoir and a wicking insert.",
+    "order": 3
+  },
+  "Storage box": {
+    "params": {
+      "shape": "Rectangular",
+      "width": 100,
+      "depth": 150,
+      "height": 60,
+      "scoop": 0,
+      "windows": 0,
+      "label": 0,
+      "grooves": 0,
+      "stack": 1
+    },
+    "saved": "2026-12-14 12:00",
+    "blurb": "A plain box with rounded corners that stacks, for drawers and shelves.",
+    "order": 6
+  }
+}

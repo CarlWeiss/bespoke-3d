@@ -1,0 +1,19 @@
+# Your things: saved designs, collections, imported models, your own designs (see bespoke3d/packs.py).
+# Keep them in a private repository of their own if you like: git init inside packs/personal.
+/packs/personal/
+
+# Your printer, Easy/Advanced mode and packs (the app asks on first run)
+/setup.json
+
+# Generated models and stress-test results (rebuilt by the app)
+/viewer/cache/
+
+# Imports you've removed from the list
+/archive/
+
+# Python
+__pycache__/
+*.pyc
+
+# Local Claude settings
+/.claude/settings.local.json
