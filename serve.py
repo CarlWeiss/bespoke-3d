@@ -552,7 +552,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8791
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
     server = ThreadingHTTPServer(("127.0.0.1", port), partial(Handler, directory=str(VIEWER)))
     print(f"Bespoke 3D at http://localhost:{port}", flush=True)
     server.serve_forever()

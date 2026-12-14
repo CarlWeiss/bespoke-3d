@@ -29,7 +29,7 @@ pip install -r requirements.txt
 python serve.py
 ```
 
-Then open http://localhost:8791. The first time, it asks which printer and nozzle you have. The page loads
+Then open http://localhost:8080. The first time, it asks which printer and nozzle you have. The page loads
 three.js from the web, so it needs an internet connection.
 
 To send models to a slicer, install [Bambu Studio](https://bambulab.com/en/download/studio) or
