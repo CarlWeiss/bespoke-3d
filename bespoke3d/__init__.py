@@ -157,6 +157,8 @@ MATERIALS = {
     "ABS":  {"E": 2200, "nu": 0.35, "xy": 38, "z": 18, "density": 1.04, "price_per_kg": 22.0, "flow": 11},
     "ASA":  {"E": 2300, "nu": 0.35, "xy": 42, "z": 20, "density": 1.07, "price_per_kg": 28.0, "flow": 11},
 }
+# Stress-test mesh quality: about how many elements across the part's diagonal (see fea.py).
+QUALITY = {"coarse": 30, "normal": 45, "fine": 70}
 
 Selector = Union[str, Callable[[cq.Workplane], list]]
 

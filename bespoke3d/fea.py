@@ -25,10 +25,9 @@ from skfem import Basis, ElementTetP2, ElementVectorH1, FacetBasis, LinearForm, 
 from skfem.helpers import dot
 from skfem.models.elasticity import lame_parameters, linear_elasticity
 
-from bespoke3d import MATERIALS, build_shape, load_designs, select_faces, study_markers
+from bespoke3d import MATERIALS, QUALITY, build_shape, load_designs, select_faces, study_markers
 
 G = 9.81
-QUALITY = {"coarse": 30, "normal": 45, "fine": 70}
 MAX_TETS = 160_000   # ~8 GB peak; keeps runs within a 32 GB machine even with two at once
 
 

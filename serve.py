@@ -53,7 +53,7 @@ from OCP.BRepBndLib import BRepBndLib
 from bespoke3d.bambu import arranged_project
 from bespoke3d.pieces import Piece, write_3mf, write_stl
 from bespoke3d import imports, packs
-from bespoke3d import CACHE_DIR, MATERIALS, NOZZLES, build_shape, get_setup, load_designs, save_setup, study_markers
+from bespoke3d import CACHE_DIR, MATERIALS, NOZZLES, QUALITY, build_shape, get_setup, load_designs, save_setup, study_markers
 
 ROOT = Path(__file__).resolve().parent
 VIEWER = ROOT / "viewer"
@@ -194,6 +194,11 @@ def start_fea(body: dict) -> str:
     kg = float(body.get("kg", 5))
     quality = body.get("quality", "normal")
     study = int(body.get("study", 0))
+    # both go into the result's file name, so only the known ones
+    if material not in MATERIALS:
+        raise ValueError(f"Unknown material: choose one of {', '.join(MATERIALS)}")
+    if quality not in QUALITY:
+        raise ValueError(f"Unknown mesh quality: choose one of {', '.join(QUALITY)}")
     designs = load_designs()
     key = designs[design_id].key(params)
     run_id = f"{key}-s{study}-{material}-{kg:g}kg-{quality}"
