@@ -1,0 +1,16 @@
+# Who reviews changes. GitHub asks these people to review every pull request that touches a matching file,
+# and the main branch's rules need their approval before it can merge.
+# Later lines win, so list the more specific paths below the catch-all.
+
+# Everything
+*                       @CarlWeiss
+
+# The parts that guard your computer: the local server, pack files, imports and file paths
+/serve.py               @CarlWeiss
+/bespoke3d/packs.py     @CarlWeiss
+/bespoke3d/imports.py   @CarlWeiss
+/bespoke3d/paths.py     @CarlWeiss
+
+# Repository settings, security policy and automation
+/.github/               @CarlWeiss
+/SECURITY.md            @CarlWeiss

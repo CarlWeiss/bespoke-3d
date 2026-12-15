@@ -14,6 +14,8 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
+from .paths import inside
+
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -249,14 +251,14 @@ def add(filename: str, data: bytes) -> str:
     base = re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")[:40] or "model"
     IMPORTS_DIR.mkdir(exist_ok=True)
     slug, i = base, 2
-    while (IMPORTS_DIR / f"{slug}.stl").exists():
+    while inside(IMPORTS_DIR, f"{slug}.stl").exists():
         slug, i = f"{base}_{i}", i + 1
     solid = to_manifold(m) is not None
     info = {"title": title if slug == base else f"{title} ({i - 1})", "size": [round(float(x), 3) for x in m.size],
             "triangles": int(len(m.f)), "solid": solid, "parts": part_list(m) if solid else [],
             "imported": time.strftime("%Y-%m-%d %H:%M"), "source": "3MF" if is_3mf else "STL"}
-    (IMPORTS_DIR / f"{slug}.stl").write_bytes(data)
-    (IMPORTS_DIR / f"{slug}.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
+    inside(IMPORTS_DIR, f"{slug}.stl").write_bytes(data)
+    inside(IMPORTS_DIR, f"{slug}.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
     return f"import_{slug}"
 
 

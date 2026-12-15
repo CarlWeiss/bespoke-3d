@@ -53,6 +53,7 @@ from OCP.BRepBndLib import BRepBndLib
 from bespoke3d.bambu import arranged_project
 from bespoke3d.pieces import Piece, write_3mf, write_stl
 from bespoke3d import imports, packs
+from bespoke3d.paths import inside
 from bespoke3d import CACHE_DIR, MATERIALS, NOZZLES, QUALITY, build_shape, get_setup, load_designs, save_setup, study_markers
 
 ROOT = Path(__file__).resolve().parent
@@ -202,7 +203,7 @@ def start_fea(body: dict) -> str:
     designs = load_designs()
     key = designs[design_id].key(params)
     run_id = f"{key}-s{study}-{material}-{kg:g}kg-{quality}"
-    out = RUNS_DIR / f"{run_id}.json"
+    out = inside(RUNS_DIR, f"{run_id}.json")
     job_id = uuid.uuid4().hex[:8]
     job = JOBS[job_id] = {"id": job_id, "run": run_id, "state": "running", "pct": 0, "msg": "Starting",
                           "design": design_id, "result": None, "error": None}
@@ -252,7 +253,7 @@ def _presets_file(design_id: str) -> tuple[Path, object]:
     designs = load_designs()
     if design_id not in designs:          # also keeps the file name to known design ids
         raise ValueError("unknown design")
-    return MY_PRESETS / f"{design_id}.json", designs[design_id]
+    return inside(MY_PRESETS, f"{design_id}.json"), designs[design_id]
 
 
 def _preset_dirs() -> list:
@@ -266,7 +267,7 @@ def _all_presets(design_id: str) -> dict:
     """{name: {..., "mine": it's one of yours}} for a design, from every place presets come from."""
     out = {}
     for folder in _preset_dirs():
-        for name, v in _read_presets(folder / f"{design_id}.json").items():
+        for name, v in _read_presets(inside(folder, f"{design_id}.json")).items():
             out[name] = {**v, "mine": folder == MY_PRESETS}
     return out
 
@@ -570,7 +571,8 @@ class Handler(SimpleHTTPRequestHandler):
                 data = export_pack(title, q.get("description", [""])[0], q.get("design", []), q.get("model", []))
                 self.send_response(200)
                 self.send_header("Content-Type", "application/zip")
-                self.send_header("Content-Disposition", f'attachment; filename="{packs.slug(title or "shared designs")}.bespoke-pack.zip"')
+                # a fixed name: nothing from the request goes in a header. The viewer names the download itself.
+                self.send_header("Content-Disposition", 'attachment; filename="shared_designs.bespoke-pack.zip"')
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)

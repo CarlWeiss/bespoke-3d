@@ -17,6 +17,8 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from .paths import inside
+
 ROOT = Path(__file__).resolve().parent.parent
 PACKS_DIR = ROOT / "packs"
 PERSONAL = "personal"
@@ -206,7 +208,7 @@ def install(data: bytes) -> dict:
     try:
         for i in z.infolist():
             if not i.is_dir():
-                out = stage / i.filename
+                out = inside(stage, i.filename)     # (each name is checked by _open too)
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_bytes(z.read(i))
         (stage / "pack.json").write_text(json.dumps({**meta, "title": info["title"], "added": time.strftime("%Y-%m-%d %H:%M")},
@@ -224,7 +226,7 @@ def install(data: bytes) -> dict:
 def _put_away(name: str) -> None:
     (PACKS_DIR / REMOVED).mkdir(exist_ok=True)
     (PACKS_DIR / REMOVED / ".gitignore").write_text("*\n", encoding="utf-8")
-    (PACKS_DIR / name).rename(PACKS_DIR / REMOVED / f"{name}_{time.strftime('%Y%m%d_%H%M%S')}")
+    inside(PACKS_DIR, name).rename(inside(PACKS_DIR, REMOVED, f"{name}_{time.strftime('%Y%m%d_%H%M%S')}"))
 
 
 def remove(name: str) -> None:

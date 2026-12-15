@@ -1367,7 +1367,9 @@ $('share').querySelector('form').onsubmit = e => {
   document.querySelectorAll('#sh-designs input:checked').forEach(i => q.append('design', i.value));
   document.querySelectorAll('#sh-models input:checked').forEach(i => q.append('model', i.value));
   if (!q.has('design') && !q.has('model')) { $('sh-error').textContent = 'Pick at least one design or model'; return; }
-  const a = document.createElement('a'); a.href = '/api/packs/export?' + q; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+  // the same name packs.slug() gives it, so the download is called after the pack
+  const slug = q.get('title').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'pack';
+  const a = document.createElement('a'); a.href = '/api/packs/export?' + q; a.download = `${slug}.bespoke-pack.zip`; document.body.appendChild(a); a.click(); a.remove();
   $('share').close(); toast('Downloading the pack file', 3000);
 };
 let packFile = null;
