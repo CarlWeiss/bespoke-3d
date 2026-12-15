@@ -21,6 +21,8 @@ Design and alter 3D-printable models to your exact measurements, then send them 
 - `packs/<name>/` adds designs, presets and ready-made models (`designs/`, `presets/`, `imports/`, `pack.json`).
   Packs are switched on in Printer setup. `packs/experimental` ships, off by default.
   `packs/personal` ("Your things") is always on, holds everything the user saves or imports, and is git-ignored.
+- Packs are shared as .zip files (Printer setup: Share your designs / Add a pack from a file; `packs.export`,
+  `packs.install`). An added pack is git-ignored (its own `.gitignore`) and removing it moves it to `packs/_removed`.
 
 ## Conventions
 

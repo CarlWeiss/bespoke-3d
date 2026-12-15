@@ -20,6 +20,10 @@ Static files from viewer/, plus a JSON API (127.0.0.1 only):
   GET  /api/presets?design=<id>           starting points and saved settings for a design (presets/<id>.json, each
                                           switched-on pack's, then yours: packs/personal/presets/<id>.json)
   POST /api/presets {design, name, params}   save settings under a name, in your pack (same name replaces)
+  GET  /api/packs/export?title=&description=&design=..&model=..   a pack file (.zip) of your designs and models
+  POST /api/packs/inspect   (a pack file)    what it holds, before adding it
+  POST /api/packs/install   (a pack file)    add it as a pack, switched on
+  POST /api/packs/remove {name}              take away a pack added from a file (to packs/_removed)
   POST /api/presets/delete {design, name}    delete saved settings (only yours)
 
 Designs live in designs/*.py (and each switched-on pack's designs/) and are re-imported on every request, so
@@ -472,6 +476,40 @@ def open_project(body: dict) -> dict:
     return {"ok": True, "opened": out.name, "app": app, "pieces": len(pieces), "note": note}
 
 
+def export_pack(title: str, description: str, design_ids: list, model_ids: list) -> bytes:
+    """A pack file of your own designs (packs/personal/designs) and imported models, by id."""
+    found = load_designs()
+    mine = lambda i: found.get(i) if found.get(i) is not None and found[i].pack == packs.PERSONAL else None
+    designs, models = [], []
+    for i in design_ids:
+        d = mine(i)
+        if d is None or d.section == "Imported":
+            raise ValueError(f"{i} isn't one of your designs")
+        designs.append(Path(d.path))
+    for i in model_ids:
+        d = mine(i)
+        if d is None or d.section != "Imported":
+            raise ValueError(f"{i} isn't one of your imported models")
+        models.append(imports.IMPORTS_DIR / f"{i.removeprefix('import_')}.stl")
+    if not designs and not models:
+        raise ValueError("Choose something to share")
+    return packs.export(title, description, sorted(set(designs)), models)
+
+
+def inspect_pack(data: bytes) -> dict:
+    """What a pack file holds, and which of its designs have the same name as one you have (those are left out)."""
+    info = packs.inspect(data)
+    have = {d.id for d in load_designs().values() if not (info["replaces"] and d.pack == info["name"])}
+    info["clashes"] = [d for d in info["designs"] if d in have]
+    return info
+
+
+def install_pack(data: bytes) -> dict:
+    info = packs.install(data)
+    save_setup({"packs": {info["name"]: True}})
+    return {**info, "setup": get_setup()}
+
+
 class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
         if "/api/jobs/" not in str(args[0] if args else ""):  # don't log progress polling
@@ -499,6 +537,16 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, {"runs": list_runs(q.get("design", [None])[0])})
             if url.path == "/api/presets":
                 return self._json(200, {"presets": list_presets(q.get("design", [""])[0])})
+            if url.path == "/api/packs/export":
+                title = q.get("title", [""])[0]
+                data = export_pack(title, q.get("description", [""])[0], q.get("design", []), q.get("model", []))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f'attachment; filename="{packs.slug(title or "shared designs")}.bespoke-pack.zip"')
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
         except Exception as e:
             traceback.print_exc()
             return self._json(500, {"error": str(e)})
@@ -517,6 +565,23 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError(f"This file is too big: the limit is {imports.MAX_BYTES // 1024 // 1024} MB")
                 name = parse_qs(url.query).get("name", [""])[0]
                 return self._json(200, {"id": imports.add(name, self.rfile.read(length))})
+            if url.path in ("/api/packs/inspect", "/api/packs/install"):
+                # a pack holds programs: only this content type, which other websites can't post without asking.
+                # (Read first, so the error reaches the browser rather than a cut connection.)
+                if length > packs.MAX_PACK_BYTES:
+                    self.close_connection = True
+                    raise ValueError(f"This file is too big: the limit is {packs.MAX_PACK_BYTES // 1024 // 1024} MB")
+                data = self.rfile.read(length)
+                if self.headers.get("Content-Type") != "application/octet-stream":
+                    raise ValueError("send the pack file as application/octet-stream")
+                if url.path.endswith("inspect"):
+                    return self._json(200, inspect_pack(data))
+                return self._json(200, install_pack(data))
+            if url.path == "/api/packs/remove":
+                if self.headers.get("Content-Type") != "application/json":
+                    raise ValueError("send JSON")
+                packs.remove(json.loads(self.rfile.read(length) or b"{}").get("name", ""))
+                return self._json(200, {"setup": get_setup()})
             body = json.loads(self.rfile.read(length) or b"{}")
             if url.path == "/api/build":
                 return self._json(200, build(body["design"], body.get("params", {})))

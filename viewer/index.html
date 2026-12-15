@@ -196,6 +196,15 @@
   fieldset.mode legend { color: #b8bcc6; padding: 0 4px; }
   dialog.panel fieldset.mode label { flex-direction: row; align-items: baseline; gap: 6px; color: var(--text); margin-top: 4px; }
   fieldset.mode .muted { font-size: 12px; }
+  .pack-row { display: flex; align-items: baseline; gap: 6px; }
+  .pack-row label { flex: 1; }
+  .pack-row .x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0 2px; }
+  .pack-row .x:hover { color: var(--text); text-decoration: underline; }
+  .pack-tools { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .pack-tools .btn { font-size: 12px; padding: 4px 10px; }
+  dialog.panel .note.warn { color: #e8c37a; }
+  #ap-body ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  #ap-body .t { font-weight: 600; }
 </style>
 </head>
 <body>
@@ -243,11 +252,45 @@
         <label><input type="radio" name="su-mode" value="advanced"> <span>Advanced <span class="muted">· every setting,
           stress tests, projects and imports</span></span></label>
       </fieldset>
-      <fieldset class="mode" id="su-packs"><legend>Packs</legend><div id="su-pack-list"></div></fieldset>
+      <fieldset class="mode" id="su-packs"><legend>Packs</legend><div id="su-pack-list"></div>
+        <div class="pack-tools">
+          <button type="button" class="btn ghost" id="su-share">Share your designs…</button>
+          <button type="button" class="btn ghost" id="su-add-pack">Add a pack from a file…</button>
+          <input type="file" id="pack-file" accept=".zip" hidden>
+        </div></fieldset>
       <div class="error small" id="su-error"></div>
       <div class="actions">
         <button type="button" class="btn ghost" id="su-cancel">Cancel</button>
         <button type="submit" class="btn" id="su-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="share" class="panel" aria-labelledby="sh-title">
+    <h2 id="sh-title">Share your designs</h2>
+    <form method="dialog">
+      <div class="note">Makes a pack file (.zip) of what you pick: each design with the files it uses and the settings
+        you've saved for it. Anyone with Bespoke 3D can add it with <b>Add a pack from a file</b> in Printer setup.</div>
+      <label>Pack name<input type="text" id="sh-name" maxlength="60" placeholder="e.g. Mineral stands"></label>
+      <label>Description<input type="text" id="sh-desc" maxlength="300" placeholder="Optional: what's in it"></label>
+      <fieldset class="mode"><legend>Your designs</legend><div id="sh-designs"></div></fieldset>
+      <fieldset class="mode" id="sh-models-box"><legend>Your imported models</legend><div id="sh-models"></div></fieldset>
+      <div class="error small" id="sh-error"></div>
+      <div class="actions">
+        <button type="button" class="btn ghost" id="sh-cancel">Cancel</button>
+        <button type="submit" class="btn">Download pack file</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="addpack" class="panel" aria-labelledby="ap-title">
+    <h2 id="ap-title">Add a pack</h2>
+    <form method="dialog">
+      <div id="ap-body"></div>
+      <div class="note warn">Designs are programs: adding this pack runs them on this computer, with your permissions.
+        Only add packs from people you trust.</div>
+      <div class="error small" id="ap-error"></div>
+      <div class="actions">
+        <button type="button" class="btn ghost" id="ap-cancel">Cancel</button>
+        <button type="submit" class="btn" id="ap-go">Add pack</button>
       </div>
     </form>
   </dialog>
@@ -1270,21 +1313,95 @@ function openSetup(first = false) {
   sel.innerHTML = PRINTERS.map(([n]) => `<option>${n}</option>`).join('') + '<option>Custom</option>';
   sel.value = match ? match[0] : 'Custom';
   document.querySelector(`input[name=su-mode][value=${SETUP.mode}]`).checked = true;
-  // packs that can be switched (yours is always on)
-  const extra = (SETUP.pack_list || []).filter(p => !p.always);
-  $('su-packs').hidden = !extra.length;
-  $('su-pack-list').innerHTML = '';
-  for (const p of extra) {
-    const l = document.createElement('label');
-    l.innerHTML = `<input type="checkbox" name="su-pack"> <span><span class="t"></span> <span class="muted"></span></span>`;
-    l.querySelector('input').value = p.name; l.querySelector('input').checked = p.on;
-    l.querySelector('.t').textContent = p.title; l.querySelector('.muted').textContent = p.description ? '· ' + p.description : '';
-    $('su-pack-list').appendChild(l);
-  }
+  renderPacks();
   [$('su-x').value, $('su-y').value, $('su-z').value] = SETUP.bed_mm;
   $('su-nozzle').innerHTML = Object.keys(NOZZLES).map(n => `<option value="${n}"${+n === SETUP.nozzle ? ' selected' : ''}>${(+n).toFixed(1)} mm${+n === 0.4 ? ' (standard)' : ''}</option>`).join('');
   $('su-error').textContent = ''; noteSetup(); $('setup').showModal();
 }
+// packs that can be switched (yours is always on); a pack added from a file can be removed
+function renderPacks() {
+  const was = Object.fromEntries([...document.querySelectorAll('input[name=su-pack]')].map(i => [i.value, i.checked]));
+  $('su-pack-list').innerHTML = '';
+  for (const p of (SETUP.pack_list || []).filter(p => !p.always)) {
+    const row = document.createElement('div'); row.className = 'pack-row';
+    row.innerHTML = `<label><input type="checkbox" name="su-pack"> <span><span class="t"></span> <span class="muted"></span></span></label>`;
+    const box = row.querySelector('input'); box.value = p.name; box.checked = p.name in was ? was[p.name] : p.on;
+    row.querySelector('.t').textContent = p.title; row.querySelector('.muted').textContent = p.description ? '· ' + p.description : '';
+    if (p.added) {
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = 'Remove';
+      x.title = 'Take this pack away (it goes to packs/_removed)';
+      x.onclick = async () => {
+        if (!confirm(`Remove the pack “${p.title}”? Its designs and models go with it (to packs/_removed, where you can get them back).`)) return;
+        try { SETUP = (await api('/api/packs/remove', { name: p.name })).setup; } catch (e) { $('su-error').textContent = e.message; return; }
+        await packsChanged(`Removed “${p.title}”`);
+      };
+      row.appendChild(x);
+    }
+    $('su-pack-list').appendChild(row);
+  }
+}
+async function packsChanged(msg) {
+  await reloadDesigns(); renderPacks(); renderList(null);
+  if (!$('gallery').hidden) renderGallery();
+  toast(msg, 3000);
+}
+
+// ---------- sharing: your designs as a pack file, and adding one ----------
+$('su-share').onclick = () => {
+  const mine = DESIGNS.filter(d => d.pack === 'personal'), box = (id, title) => {
+    const l = document.createElement('label');
+    l.innerHTML = `<input type="checkbox"> <span></span>`; l.querySelector('input').value = id; l.querySelector('span').textContent = title;
+    return l;
+  };
+  const designs = mine.filter(d => !d.imported), models = mine.filter(d => d.imported);
+  $('sh-designs').replaceChildren(...designs.map(d => box(d.id, d.title)));
+  if (!designs.length) $('sh-designs').innerHTML = '<span class="muted">None yet: designs of your own go in packs/personal/designs</span>';
+  $('sh-models').replaceChildren(...models.map(d => box(d.id, d.title)));
+  $('sh-models-box').hidden = !models.length;
+  $('sh-error').textContent = ''; $('share').showModal();
+};
+$('sh-cancel').onclick = () => $('share').close();
+$('share').querySelector('form').onsubmit = e => {
+  e.preventDefault();
+  const q = new URLSearchParams({ title: $('sh-name').value.trim() || 'Shared designs', description: $('sh-desc').value.trim() });
+  document.querySelectorAll('#sh-designs input:checked').forEach(i => q.append('design', i.value));
+  document.querySelectorAll('#sh-models input:checked').forEach(i => q.append('model', i.value));
+  if (!q.has('design') && !q.has('model')) { $('sh-error').textContent = 'Pick at least one design or model'; return; }
+  const a = document.createElement('a'); a.href = '/api/packs/export?' + q; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+  $('share').close(); toast('Downloading the pack file', 3000);
+};
+let packFile = null;
+$('su-add-pack').onclick = () => $('pack-file').click();
+$('pack-file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const post = path => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })
+    .then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j; });
+  let info;
+  try { info = await post('/api/packs/inspect'); } catch (err) { $('su-error').textContent = err.message; return; }
+  packFile = post;
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const list = (label, items) => items.length ? `<div>${label}<ul>${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>` : '';
+  $('ap-body').innerHTML = `<p><span class="t">${esc(info.title)}</span>${info.description ? ' · ' + esc(info.description) : ''}
+      ${info.made ? `<span class="muted"> (made ${esc(info.made)})</span>` : ''}</p>`
+    + list('Designs (programs that will run):', info.designs)
+    + list('Shared code:', info.helpers)
+    + list('Models:', info.models)
+    + list('Saved settings for:', info.settings)
+    + (info.assets ? `<div class="muted small">and ${info.assets} file${info.assets > 1 ? 's' : ''} the designs use</div>` : '')
+    + (info.replaces ? `<p class="note warn">This replaces the pack “${esc(info.title)}” you added before (the old one goes to packs/_removed).</p>` : '')
+    + (info.clashes.length ? `<p class="note warn">You already have a design called ${info.clashes.map(c => `“${esc(c)}”`).join(', ')}: yours is kept, and the pack's is left out.</p>` : '');
+  $('ap-go').textContent = info.replaces ? 'Replace pack' : 'Add pack';
+  $('ap-error').textContent = ''; $('addpack').showModal();
+};
+$('ap-cancel').onclick = () => $('addpack').close();
+$('addpack').querySelector('form').onsubmit = async e => {
+  e.preventDefault();
+  let r;
+  try { r = await packFile('/api/packs/install'); } catch (err) { $('ap-error').textContent = err.message; return; }
+  SETUP = r.setup; $('addpack').close();
+  await packsChanged(`Added the pack “${r.title}”: it's switched on`);
+};
+
 function noteSetup() {
   const z = NOZZLES[$('su-nozzle').value];
   $('su-note').textContent = `Walls are set in whole ${z.line} mm lines and floors in ${z.layer} mm layers, with a ${z.bevel} mm bottom bevel. `
