@@ -244,7 +244,9 @@ class Design:
     inside: dict | None = None
     section: str = ""          # heading to list it under in the viewer ("" = the main Designs list)
     pieces: Callable | None = None   # optional fn(p) -> list of Piece (bespoke3d.pieces) for designs in several pieces
-    mesh: Callable | None = None     # imported STL: fn(p) -> edited meshes (bespoke3d.imports), instead of build
+    # imported STL: fn(p) -> edited meshes (bespoke3d.imports), instead of build: a list of (name, mesh, explode, export),
+    # each with an optional fifth item of Piece options, e.g. {"group": "Label", "filament": 2}
+    mesh: Callable | None = None
     # Bambu settings for this model only, e.g. {"seam_position": "back"}, or fn(p) -> dict when they follow the settings
     slicer: dict | Callable | None = None
     upside_down: bool = False  # prints upside down: the viewer starts with it turned over, as it is used

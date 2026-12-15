@@ -129,16 +129,22 @@ def build(design_id: str, params: dict) -> dict:
         return with_checks(d, params, meta)
 
 
+def mesh_parts(parts) -> list:
+    """A mesh design's parts as (name, mesh, explode, export, Piece options): the options (e.g. its group and
+    filament) are an optional fifth item."""
+    return [(n, m, e, x, dict(o[0]) if o else {}) for n, m, e, x, *o in parts]
+
+
 def build_import(d, params, key, stl, t0) -> dict:
     """An imported STL, after its edits."""
     p = d.resolve(params)
-    parts = d.mesh(p)
+    parts = mesh_parts(d.mesh(p))
     piece_sizes = []
     if len(parts) > 1:
-        pieces = [Piece(n, m, e, x) for n, m, e, x in parts]
+        pieces = [Piece(n, m, e, x, **o) for n, m, e, x, o in parts]
         info = write_stl(stl, pieces)
         # each piece prints on its own: the plate check is on each, not on them put together
-        piece_sizes = [[n, [round(float(s), 1) for s in (x if x is not None else m).size]] for n, m, _, x in parts]
+        piece_sizes = [[n, [round(float(s), 1) for s in (x if x is not None else m).size]] for n, m, _, x, _ in parts]
         write_3mf(CACHE_DIR / f"{key}.3mf", pieces)
     else:
         info = []
@@ -146,12 +152,12 @@ def build_import(d, params, key, stl, t0) -> dict:
         if d.slicer_for(params):          # a 3MF, so its slicer settings can go along
             # (what the slicer gets can differ from the view: a vase-mode cup goes as a solid)
             write_3mf(CACHE_DIR / f"{key}.3mf", [Piece(d.title, parts[0][1], export=parts[0][3])])
-    lo = [min(float(m.lo[k]) for _, m, _, _ in parts) for k in range(3)]
-    hi = [max(float(m.hi[k]) for _, m, _, _ in parts) for k in range(3)]
-    volume_cm3 = sum(m.volume for _, m, _, _ in parts) / 1000
+    lo = [min(float(m.lo[k]) for _, m, _, _, _ in parts) for k in range(3)]
+    hi = [max(float(m.hi[k]) for _, m, _, _, _ in parts) for k in range(3)]
+    volume_cm3 = sum(m.volume for _, m, _, _, _ in parts) / 1000
     return {"design": d.id, "key": key, "params": vars(p), "stl": f"cache/{stl.name}", "pieces": info,
             "size_mm": [round(b - a, 1) for a, b in zip(lo, hi)], "volume_cm3": round(volume_cm3, 1),
-            "area_cm2": round(sum(m.area for _, m, _, _ in parts) / 100, 1),
+            "area_cm2": round(sum(m.area for _, m, _, _, _ in parts) / 100, 1),
             "grams": {m: round(volume_cm3 * v["density"], 0) for m, v in MATERIALS.items()},
             "part_boxes": imports.part_boxes(d.path, p) if d.section == "Imported" else [],
             "markers": [], "build_seconds": round(time.time() - t0, 2), "piece_sizes": piece_sizes}
@@ -417,16 +423,16 @@ def _item_pieces(item: dict) -> tuple[list, dict]:
 def _item_pieces_locked(d, params) -> tuple[list, dict]:
     p = d.resolve(params)
     if d.mesh:
-        parts = d.mesh(p)
-        pieces = ([Piece(n, m, e, x) for n, m, e, x in parts] if len(parts) > 1
+        parts = mesh_parts(d.mesh(p))
+        pieces = ([Piece(n, m, e, x, **o) for n, m, e, x, o in parts] if len(parts) > 1
                   else [Piece(d.title, parts[0][1], export=parts[0][3])])
     else:
         pieces = d.pieces(p) if d.pieces else None
         if not pieces:
             pieces = [Piece(d.title, build_shape(d, params))]
     if len(pieces) > 1:
-        pieces = [Piece(f"{d.title} - {q.name}", q.export if q.export is not None else q.shape, group=q.group)
-                  for q in pieces]
+        pieces = [Piece(f"{d.title} - {q.name}", q.export if q.export is not None else q.shape, group=q.group,
+                        filament=q.filament) for q in pieces]
     return pieces, d.slicer_for(params)
 
 

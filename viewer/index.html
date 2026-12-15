@@ -124,6 +124,14 @@
   #keys { position: absolute; right: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px;
           border-radius: 8px; background: rgba(21,23,28,.8); border: 1px solid var(--line); font-size: 12px; }
   #keys label { display: flex; gap: 6px; align-items: center; cursor: pointer; color: #b8bcc6; }
+  #extras { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; }
+  #extras .btn { padding: 3px 8px; font-size: 12px; }
+  .obj { display: grid; grid-template-columns: repeat(4, 50px) 18px; gap: 3px; align-items: end; }
+  .obj .name { grid-column: 1 / -2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b8bcc6; }
+  #keys .obj label { flex-direction: column; align-items: stretch; gap: 1px; font-size: 10.5px; color: var(--muted); cursor: default; }
+  .obj input { width: 100%; box-sizing: border-box; font-size: 11px; padding: 1px 3px; }
+  .obj button { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; font-size: 13px; }
+  .obj button:hover { color: var(--text); }
   #project-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
   .pitem { display: grid; grid-template-columns: 1fr 28px; gap: 4px; align-items: center; padding: 4px 6px;
            border: 1px solid var(--line); border-radius: 6px; }
@@ -280,6 +288,11 @@
     <label><input type="checkbox" id="k-spin"> Auto-rotate</label>
     <label><input type="checkbox" id="k-wire"> Wireframe</label>
     <label><input type="checkbox" id="k-grid" checked> Grid</label>
+    <div id="extras" title="Something to see with the model, such as the specimen on a display stand. View only: never sent to the slicer.">
+      <button type="button" class="btn ghost" id="obj-add">＋ Add object</button>
+      <input type="file" id="obj-file" accept=".stl" hidden>
+      <div id="obj-list"></div>
+    </div>
   </div>
 </main>
 
@@ -375,6 +388,9 @@ const rim = new THREE.DirectionalLight(0x88aaff, 0.8); rim.position.set(-2, 1, -
 const grid = new THREE.GridHelper(400, 40, 0x3a3f4a, 0x262a31); scene.add(grid);
 const plainMat = new THREE.MeshStandardMaterial({ color: 0x9fb4d6, metalness: 0.25, roughness: 0.45 });
 const heatMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.05, roughness: 0.6, side: THREE.DoubleSide });
+// pieces printed in another filament (e.g. inlaid letters): a second colour, or they'd vanish into the first
+const inlayMat = new THREE.MeshStandardMaterial({ color: 0x2e323a, metalness: 0.2, roughness: 0.5 });
+const isPlain = () => !!mesh && [mesh.material].flat()[0] === plainMat;     // the model as it prints (not a stress map)
 let mesh = null, markers = new THREE.Group(), offset = new THREE.Vector3();
 // the model and its markers turn over together (view only); the geometry keeps its print position
 const model = new THREE.Group(); let modelH = 0; model.add(markers); scene.add(model);
@@ -453,10 +469,16 @@ function setPieces(list) {
   const on = !!list && list.some(q => q.explode.some(v => v));
   $('apart').hidden = !on;
   apart = on ? { list, base: Float32Array.from(mesh.geometry.attributes.position.array) } : null;
+  if (list?.some(q => q.filament > 1) && isPlain()) {     // each piece's triangles in its filament's colour
+    const g = mesh.geometry; g.clearGroups(); let from = 0;
+    for (const q of list) { g.addGroup(from * 3, q.tris * 3, q.filament > 1 ? 1 : 0); from += q.tris; }
+    mesh.material = [plainMat, inlayMat];
+  }
   if (on) applyApart();
+  objects.forEach(dropObject);          // a new model: stand the objects on it again
 }
 function applyApart() {
-  if (!apart || mesh.material !== plainMat) return;
+  if (!apart || !isPlain()) return;
   const k = +$('k-apart').value, pos = mesh.geometry.attributes.position.array; let i = 0;
   for (const q of apart.list) {
     const d = toThree(...q.explode);
@@ -471,14 +493,101 @@ function applyApart() {
     }
   }
   mesh.geometry.attributes.position.needsUpdate = true; mesh.geometry.computeBoundingSphere();
+  objects.forEach(placeObject);
 }
 $('k-apart').oninput = applyApart;
+
+// ---------- objects shown with the model (view only: never sent to the slicer) ----------
+// An STL of something to see with the model, such as the specimen on a display stand. It stands on the model
+// where it's put (its underside resting on whatever is under it, or the floor), and moves with the piece it rests
+// on when the model is taken apart. X, Y: mm from the model's middle (right, back); Up: raised (or sunk, below 0).
+const extras = new THREE.Group(); scene.add(extras);
+const objMat = new THREE.MeshStandardMaterial({ color: 0xb08be0, metalness: 0.05, roughness: 0.35 });
+const objects = [];
+function addObject(name, geom) {
+  geom.rotateX(-Math.PI / 2);                     // the file is Z-up, three is Y-up
+  geom.computeBoundingBox();
+  const c = new THREE.Vector3(); geom.boundingBox.getCenter(c);
+  geom.translate(-c.x, -geom.boundingBox.min.y, -c.z);
+  creasedNormals(geom);
+  const o = { name, mesh: new THREE.Mesh(geom, objMat), x: 0, y: 0, up: 0, turn: 0, rest: 0, piece: -1 };
+  extras.add(o.mesh); objects.push(o); dropObject(o); renderObjects();
+}
+// how far the piece the object rests on has moved (taken apart), in the scene
+function pieceMove(o) {
+  const q = apart?.list[o.piece];
+  return q ? toThree(...q.explode).multiplyScalar(+$('k-apart').value).applyQuaternion(model.quaternion) : new THREE.Vector3();
+}
+function placeObject(o) {
+  const d = pieceMove(o);
+  o.mesh.rotation.y = o.turn * Math.PI / 180;
+  o.mesh.position.set(o.x + d.x, o.rest + o.up + d.y, -o.y + d.z);
+}
+const ray = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0);
+function dropObject(o) {
+  // the underside on a 9 x 9 grid (lowest point in each cell), each cell let down onto the model: the object
+  // rests where the first of them touches
+  const pos = o.mesh.geometry.attributes.position.array, t = o.turn * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+  const n = 9, low = new Map(); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  const xs = new Float32Array(pos.length / 3), zs = new Float32Array(pos.length / 3);
+  for (let i = 0, j = 0; i < pos.length; i += 3, j++) {
+    xs[j] = pos[i] * c + pos[i+2] * s; zs[j] = -pos[i] * s + pos[i+2] * c;
+    x0 = Math.min(x0, xs[j]); x1 = Math.max(x1, xs[j]); z0 = Math.min(z0, zs[j]); z1 = Math.max(z1, zs[j]);
+  }
+  for (let j = 0; j < xs.length; j++) {
+    const k = Math.min(n - 1, (n * (xs[j] - x0) / (x1 - x0 || 1)) | 0) * n + Math.min(n - 1, (n * (zs[j] - z0) / (z1 - z0 || 1)) | 0);
+    const y = pos[j * 3 + 1], l = low.get(k);
+    if (!l || y < l.y) low.set(k, { x: xs[j], y, z: zs[j] });
+  }
+  let rest = 0, piece = -1, moved = new THREE.Vector3();
+  mesh?.updateWorldMatrix(true, false);
+  const top = mesh ? new THREE.Box3().setFromObject(mesh).max.y + 10 : 0;
+  for (const l of low.values()) {
+    if (!mesh) break;
+    ray.set(new THREE.Vector3(o.x + l.x, top, -o.y + l.z), DOWN);
+    const hit = ray.intersectObject(mesh, false)[0];
+    if (!hit || hit.point.y - l.y <= rest) continue;
+    rest = hit.point.y - l.y; piece = -1;
+    if (apart) {                                  // which piece it touched: the STL holds them one after another
+      for (let i = 0, from = 0; i < apart.list.length; from += apart.list[i++].tris)
+        if (hit.faceIndex < from + apart.list[i].tris) { piece = i; break; }
+    }
+    o.piece = piece; moved = pieceMove(o);
+  }
+  o.piece = piece; o.rest = rest - moved.y;
+  placeObject(o);
+}
+function renderObjects() {
+  const host = $('obj-list'); host.innerHTML = '';
+  for (const o of objects) {
+    const row = document.createElement('div'); row.className = 'obj';
+    row.innerHTML = `<span class="name"></span><button type="button" title="Take it out of the view">✕</button>`
+      + [['x', 'X', 'Right of the middle, mm'], ['y', 'Y', 'Back from the middle, mm'], ['up', 'Up', 'Raised above where it rests, mm (below 0: sunk in)'], ['turn', 'Turn', 'Degrees, anticlockwise from above']]
+        .map(([k, l, tip]) => `<label title="${tip}">${l}<input type="number" step="${k === 'turn' ? 5 : 0.5}" data-k="${k}" value="${o[k]}"></label>`).join('');
+    row.querySelector('.name').textContent = o.name;
+    row.querySelector('button').onclick = () => {
+      extras.remove(o.mesh); o.mesh.geometry.dispose(); objects.splice(objects.indexOf(o), 1); renderObjects();
+    };
+    row.querySelectorAll('input').forEach(inp => inp.oninput = () => {
+      o[inp.dataset.k] = +inp.value || 0;
+      if (inp.dataset.k === 'up') placeObject(o); else dropObject(o);
+    });
+    host.appendChild(row);
+  }
+}
+$('obj-add').onclick = () => $('obj-file').click();
+$('obj-file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { addObject(f.name.replace(/\.stl$/i, ''), loader.parse(await f.arrayBuffer())); }
+  catch (err) { toast('⚠ Couldn\'t read that STL: ' + err.message, 6000); }
+};
 
 // place a hole or marking by clicking the model
 let pick = null, pressed = null;
 function startPick(done) {
   if (values.cut && values.cut !== 'None') { toast('Set Cut to None first, then place it', 4000); return; }
-  if (!mesh || mesh.material !== plainMat) return;
+  if (!isPlain()) return;
   pick = done; $('stage').classList.add('picking'); toast('Click the spot on the model (Esc cancels)', 0);
 }
 function endPick(msg) { if (!pick) return; pick = null; $('stage').classList.remove('picking'); toast(msg || 'Cancelled', 1500); }
@@ -1097,7 +1206,7 @@ function applyScenario() {
   if (!cur || !cur.studies.length) return;
   const s = cur.studies[+$('scenario').value || 0];
   $('kg').value = s.default_kg; $('study-note').textContent = s.note;
-  if (lastBuild && mesh && mesh.material === plainMat) drawMarkers(scenarioMarkers(lastBuild));
+  if (lastBuild && isPlain()) drawMarkers(scenarioMarkers(lastBuild));
 }
 $('scenario').onchange = applyScenario;
 
@@ -1105,7 +1214,7 @@ $('scenario').onchange = applyScenario;
 $('k-flip').onchange = e => { flips[flipKey()] = e.target.checked; localStorage.setItem('flips', JSON.stringify(flips)); applyFlip(); };
 $('k-markers').onchange = e => markers.visible = e.target.checked && !isEasy();
 $('k-spin').onchange = e => controls.autoRotate = e.target.checked;
-$('k-wire').onchange = e => { plainMat.wireframe = heatMat.wireframe = e.target.checked; };
+$('k-wire').onchange = e => { plainMat.wireframe = heatMat.wireframe = inlayMat.wireframe = objMat.wireframe = e.target.checked; };
 $('k-grid').onchange = e => grid.visible = e.target.checked;
 const refreshPrint = () => lastBuild && renderPrintInfo(lastBuild);
 $('pmat').onchange = () => { $('mat').value = $('pmat').value; $('price').value = priceOf($('pmat').value); refreshPrint(); };

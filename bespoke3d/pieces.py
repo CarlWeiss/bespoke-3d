@@ -1,5 +1,9 @@
 """Designs made of several pieces: one STL for the viewer (pieces one after another, so the viewer
-can move them apart) and a 3MF for the slicer (pieces as separate, named objects)."""
+can move them apart) and a 3MF for the slicer (pieces as separate, named objects).
+
+A piece can ask for a filament of its own (say, inlaid letters in a second colour): the 3MF then carries Bambu
+Studio's own settings file (Metadata/model_settings.config), which Bambu Studio and Orca Slicer read, so the
+piece arrives on that filament."""
 import struct
 import zipfile
 from dataclasses import dataclass
@@ -22,6 +26,9 @@ class Piece:
     # x = y = 0 as it moves, one turn per pitch, for its first mm (until the thread lets go), then slides.
     # Right-hand thread: it turns anticlockwise, seen from above, as it comes off upward.
     screw: tuple = ()
+    # the slicer's filament for it, counting from 1 (0: the object's, normally the first). With a group, a piece on
+    # another filament is a part of that object in its own colour, e.g. inlaid letters
+    filament: int = 0
 
 
 def solids(shape) -> list:
@@ -49,7 +56,7 @@ def write_stl(path: Path, pieces: list) -> list:
         for t in tris:
             body.append(struct.pack("<12fH", 0, 0, 0, *pts[t[0]], *pts[t[1]], *pts[t[2]], 0))
         info.append({"name": q.name, "tris": len(tris), "explode": list(q.explode)}
-                    | ({"screw": list(q.screw)} if q.screw else {}))
+                    | ({"screw": list(q.screw)} if q.screw else {}) | ({"filament": q.filament} if q.filament else {}))
         total += len(tris)
     path.write_bytes(b"Bespoke 3D pieces".ljust(80, b"\0") + struct.pack("<I", total) + b"".join(body))
     return info
@@ -57,6 +64,7 @@ def write_stl(path: Path, pieces: list) -> list:
 
 def write_3mf(path: Path, pieces: list) -> None:
     objects, items, groups, nid = [], [], {}, 1
+    ids = []
     for q in pieces:
         pts, tris = mesh(q.export if q.export is not None else q.shape)
         objects.append(
@@ -69,11 +77,14 @@ def write_3mf(path: Path, pieces: list) -> None:
             groups.setdefault(q.group, []).append(nid)
         else:
             items.append(nid)
+        ids.append(nid)
         nid += 1
-    for name, ids in groups.items():
+    group_ids = {}
+    for name, parts in groups.items():
         objects.append(f'<object id="{nid}" type="model" name={quoteattr(name)}><components>'
-                       + "".join(f'<component objectid="{i}"/>' for i in ids) + "</components></object>")
+                       + "".join(f'<component objectid="{i}"/>' for i in parts) + "</components></object>")
         items.append(nid)
+        group_ids[name] = nid
         nid += 1
     model = ('<?xml version="1.0" encoding="UTF-8"?>\n'
              '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
@@ -89,3 +100,20 @@ def write_3mf(path: Path, pieces: list) -> None:
                    '<Relationship Target="/3D/3dmodel.model" Id="rel0" '
                    'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
         z.writestr("3D/3dmodel.model", model)
+        if any(q.filament for q in pieces):
+            z.writestr("Metadata/model_settings.config", _model_settings(pieces, ids, group_ids))
+
+
+def _model_settings(pieces, ids, group_ids) -> str:
+    """Bambu Studio's settings for the objects and their parts: names, and the filament (its "extruder") of each."""
+    meta = lambda k, v: f'<metadata key="{k}" value={quoteattr(str(v))}/>'
+    out = []
+    for q, i in zip(pieces, ids):
+        if not q.group:
+            out.append(f'<object id="{i}">{meta("name", q.name)}{meta("extruder", q.filament or 1)}</object>')
+    for name, gid in group_ids.items():
+        parts = [(q, i) for q, i in zip(pieces, ids) if q.group == name]
+        out.append(f'<object id="{gid}">{meta("name", name)}{meta("extruder", parts[0][0].filament or 1)}'
+                   + "".join(f'<part id="{i}" subtype="normal_part">{meta("name", q.name)}{meta("extruder", q.filament or 1)}</part>'
+                             for q, i in parts) + "</object>")
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<config>' + "".join(out) + "</config>"
