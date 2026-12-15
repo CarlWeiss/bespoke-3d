@@ -2,6 +2,7 @@
 cadquery>=2.5
 manifold3d>=3.0
 numpy>=2.0
+scipy>=1.13
 # stress tests (Advanced mode)
 gmsh>=4.13
 scikit-fem>=10

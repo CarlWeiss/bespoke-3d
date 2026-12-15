@@ -1,0 +1,64 @@
+name: It printed wrong or doesn't fit
+description: The model built, but the print came out the wrong size, doesn't fit what it's for, or failed.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The more measurements you can give, the easier this is to fix. Photos help a lot.
+  - type: input
+    id: design
+    attributes:
+      label: Design or model
+      placeholder: Container (Self-watering pot 6 in)
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings you changed
+      description: The settings that aren't at their starting values, or a screenshot of the settings panel.
+      placeholder: |
+        Inner diameter 152 mm, height 120 mm, walls 3 lines, Grooves on
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's wrong
+      description: What should have fit or printed, and what happened instead.
+      placeholder: The nursery pot should drop in, but it sticks about 2 cm from the bottom.
+    validations:
+      required: true
+  - type: textarea
+    id: measurements
+    attributes:
+      label: Measurements
+      description: What you expected and what you measured on the print, and what you measured on the thing it's for.
+      placeholder: |
+        Expected inner diameter: 152 mm
+        Measured on the print: 150.6 mm
+        Nursery pot's widest point: 151 mm
+  - type: input
+    id: printer
+    attributes:
+      label: Printer and nozzle
+      placeholder: Bambu H2D, 0.4 mm
+    validations:
+      required: true
+  - type: input
+    id: filament
+    attributes:
+      label: Filament
+      placeholder: Bambu PLA Basic
+  - type: input
+    id: slicer
+    attributes:
+      label: Slicer and process profile
+      description: Say if you changed anything the app set up, such as walls, layer height or vase mode.
+      placeholder: Bambu Studio 2.9, 0.20mm Standard
+  - type: textarea
+    id: photos
+    attributes:
+      label: Photos
+      description: Drag photos of the print here, ideally with a ruler or calipers in the shot.

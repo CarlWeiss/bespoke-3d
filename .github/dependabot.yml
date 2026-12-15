@@ -1,0 +1,11 @@
+# Dependabot version updates: a weekly PR when a newer version of a package in requirements.txt comes out.
+# (Security fixes come separately, as soon as an alert is raised.)
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      python-packages:
+        patterns: ["*"]

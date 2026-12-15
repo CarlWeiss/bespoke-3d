@@ -1,0 +1,32 @@
+name: Idea for a design or feature
+description: Something you'd like to make, a feature for an existing design, or a change to the app.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you'd like
+      description: What it's for, and what you'd do with it.
+      placeholder: A drawer divider that fits any drawer, with slots I can move.
+    validations:
+      required: true
+  - type: textarea
+    id: measure
+    attributes:
+      label: What would you measure?
+      description: The sizes you'd want to type in, so it fits your things.
+      placeholder: Drawer inside width, depth and height; how many compartments.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of idea
+      options:
+        - A new design
+        - A feature for the Container (like grooves or a label holder)
+        - A change to an existing design
+        - A change to the app
+  - type: textarea
+    id: examples
+    attributes:
+      label: Examples
+      description: Links or photos of something similar, or a sketch.

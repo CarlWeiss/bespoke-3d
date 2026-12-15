@@ -1,0 +1,70 @@
+name: Something isn't working
+description: An error, a crash, a model that won't build, or the app doing something it shouldn't.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. If it's a security problem, please don't use this form: see the
+        [security policy](https://github.com/CarlWeiss/bespoke-3d/security/policy) instead. If the model built fine but printed wrong or doesn't fit,
+        use **It printed wrong or doesn't fit**.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      placeholder: |
+        1. Open the Container
+        2. Turn on Windows and Label holder
+        3. Set the height to 40 mm
+        4. ...
+    validations:
+      required: true
+  - type: input
+    id: design
+    attributes:
+      label: Design or model
+      description: Which design, preset or imported model. Say if it comes from a pack.
+      placeholder: Container (Pantry bin), or an imported 3MF
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Easy
+        - Advanced
+  - type: input
+    id: printer
+    attributes:
+      label: Printer and nozzle
+      placeholder: Bambu H2D, 0.4 mm
+  - type: dropdown
+    id: slicer
+    attributes:
+      label: Slicer (if it's about sending to the slicer)
+      options:
+        - Not about the slicer
+        - Bambu Studio
+        - OrcaSlicer
+  - type: input
+    id: system
+    attributes:
+      label: Computer and Python version
+      description: '`python --version` shows the Python version.'
+      placeholder: Windows 11, Python 3.12
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Error message
+      description: >-
+        Anything shown in the app, and the text from the window `python serve.py` is running in.
+        Check it doesn't include anything private, such as file paths with your name in them.
+      render: text

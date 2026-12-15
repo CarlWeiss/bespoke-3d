@@ -1,7 +1,8 @@
 """Local server for Bespoke 3D: design and alter 3D-printable models to your exact measurements, then send them
 straight to your slicer.
 
-Static files from viewer/, plus a JSON API (127.0.0.1 only):
+Static files from viewer/, plus a JSON API (127.0.0.1 only, and only for requests addressed to localhost or
+127.0.0.1: see LOCAL_HOSTS):
 
   GET  /api/designs                       designs with their params and study
   POST /api/build   {design, params}      build (cached) -> stl url, size, markers, print checks
@@ -33,6 +34,7 @@ in packs/personal, which git leaves alone.
 Run:  python serve.py [port]
 """
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -510,7 +512,28 @@ def install_pack(data: bytes) -> dict:
     return {**info, "setup": get_setup()}
 
 
+# The names this server answers to. Listening on 127.0.0.1 keeps other computers out, but not other websites: one can
+# point its own name at 127.0.0.1 ("DNS rebinding"), and the browser then treats this server as part of that site and
+# lets it call the API freely (adding a pack, which runs code). Such a request still carries the site's name in its
+# Host header, so anything not addressed to this computer by name is turned away.
+LOCAL_HOSTS = re.compile(r"(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?")
+
+
+def local_host(host: str | None) -> bool:
+    """Whether a Host header ("localhost:8080", "127.0.0.1", "[::1]:8080") names this computer, and nothing else."""
+    return bool(host and LOCAL_HOSTS.fullmatch(host.strip().lower()))
+
+
 class Handler(SimpleHTTPRequestHandler):
+    def parse_request(self):
+        """Every request, before it's handled: refuse any not addressed to this computer (see LOCAL_HOSTS)."""
+        if not super().parse_request():
+            return False
+        if not local_host(self.headers.get("Host")):
+            self.send_error(403, "Bespoke 3D only answers to http://localhost or http://127.0.0.1")
+            return False
+        return True
+
     def log_message(self, fmt, *args):
         if "/api/jobs/" not in str(args[0] if args else ""):  # don't log progress polling
             super().log_message(fmt, *args)
