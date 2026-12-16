@@ -30,7 +30,7 @@ class Piece:
     # the slicer's filament for it, counting from 1 (0: the object's, normally the first). With a group, a piece on
     # another filament is a part of that object in its own colour, e.g. inlaid letters
     filament: int = 0
-    # printed on a plate of its own (in Bambu Studio), e.g. a clear window in another material: no filament changes
+    # printed on a plate of its own (in Bambu Studio), e.g. a part in another material: no filament changes
     # or prime tower for it on the others' plate, and its own temperatures and build plate
     own_plate: bool = False
 

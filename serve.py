@@ -445,9 +445,31 @@ def _item_pieces_locked(d, params) -> tuple[list, dict]:
         if not pieces:
             pieces = [Piece(d.title, build_shape(d, params))]
     if len(pieces) > 1:
-        pieces = [Piece(f"{d.title} - {q.name}", q.export if q.export is not None else q.shape, group=q.group,
-                        filament=q.filament, own_plate=q.own_plate) for q in pieces]
+        pieces = [Piece(f"{d.title} - {q.name}", q.export if q.export is not None else q.shape,
+                        group=f"{d.title} - {q.group}" if q.group else "", filament=q.filament, own_plate=q.own_plate)
+                  for q in pieces]
     return pieces, d.slicer_for(params)
+
+
+def _project_pieces(items: list) -> tuple[list, list]:
+    """Every item's pieces, and each item's slicer settings. Pieces with the same group become one object in the
+    slicer, so each item's groups get names of their own: two of a design with a grouped part (a label with inlaid
+    letters, say) keep two objects, "<design> - Label" and "<design> - Label (2)", instead of becoming one."""
+    pieces, extras, taken = [], [], set()
+    for item in items:
+        got, extra = _item_pieces(item)
+        named = {}
+        for g in dict.fromkeys(q.group for q in got if q.group):
+            n, i = g, 2
+            while n in taken:
+                n, i = f"{g} ({i})", i + 1
+            named[g] = n
+            taken.add(n)
+        for q in got:
+            q.group = named.get(q.group, q.group)
+        pieces += got
+        extras.append(extra)
+    return pieces, extras
 
 
 def open_project(body: dict) -> dict:
@@ -459,11 +481,7 @@ def open_project(body: dict) -> dict:
     items = body.get("items") or []
     if not items:
         raise ValueError("The project is empty: add some models to it first")
-    pieces, extras = [], []
-    for item in items:
-        got, extra = _item_pieces(item)
-        pieces += got
-        extras.append(extra)
+    pieces, extras = _project_pieces(items)
     key = uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(items, sort_keys=True)).hex[:10]
     src = CACHE_DIR / f"project-{key}.3mf"
     write_3mf(src, pieces)

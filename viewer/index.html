@@ -270,7 +270,7 @@
     <form method="dialog">
       <div class="note">Makes a pack file (.zip) of what you pick: each design with the files it uses and the settings
         you've saved for it. Anyone with Bespoke 3D can add it with <b>Add a pack from a file</b> in Printer setup.</div>
-      <label>Pack name<input type="text" id="sh-name" maxlength="60" placeholder="e.g. Mineral stands"></label>
+      <label>Pack name<input type="text" id="sh-name" maxlength="60" placeholder="e.g. Kitchen bins"></label>
       <label>Description<input type="text" id="sh-desc" maxlength="300" placeholder="Optional: what's in it"></label>
       <fieldset class="mode"><legend>Your designs</legend><div id="sh-designs"></div></fieldset>
       <fieldset class="mode" id="sh-models-box"><legend>Your imported models</legend><div id="sh-models"></div></fieldset>
@@ -331,7 +331,7 @@
     <label><input type="checkbox" id="k-spin"> Auto-rotate</label>
     <label><input type="checkbox" id="k-wire"> Wireframe</label>
     <label><input type="checkbox" id="k-grid" checked> Grid</label>
-    <div id="extras" title="Something to see with the model, such as the specimen on a display stand. View only: never sent to the slicer.">
+    <div id="extras" title="Something to see with the model, such as the thing it's made to hold. View only: never sent to the slicer.">
       <button type="button" class="btn ghost" id="obj-add">＋ Add object</button>
       <input type="file" id="obj-file" accept=".stl" hidden>
       <div id="obj-list"></div>
@@ -541,7 +541,7 @@ function applyApart() {
 $('k-apart').oninput = applyApart;
 
 // ---------- objects shown with the model (view only: never sent to the slicer) ----------
-// An STL of something to see with the model, such as the specimen on a display stand. It stands on the model
+// An STL of something to see with the model, such as the thing it's made to hold. It stands on the model
 // where it's put (its underside resting on whatever is under it, or the floor), and moves with the piece it rests
 // on when the model is taken apart. X, Y: mm from the model's middle (right, back); Up: raised (or sunk, below 0).
 const extras = new THREE.Group(); scene.add(extras);

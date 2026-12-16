@@ -5,7 +5,7 @@ a project. A project also carries printer, process and filament settings, so it 
 selected in Bambu Studio now (as saved: changes you haven't saved to a preset aren't included).
 
 Two things the command line's arrange doesn't do are done here, on the project it writes: a piece that asks for a
-plate of its own (Piece.own_plate, such as a clear window) is moved onto one, and on a printer whose nozzles each
+plate of its own (Piece.own_plate, such as a part in clear filament) is moved onto one, and on a printer whose nozzles each
 miss a strip of the bed (the H2D) the pieces and the prime tower are kept where every nozzle reaches, or the project
 won't slice ("G-code in unprintable area")."""
 import json
@@ -15,6 +15,8 @@ import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
+
+import numpy as np
 
 EXE = Path(r"C:\Program Files\Bambu Studio\bambu-studio.exe")
 BUNDLED = EXE.parent / "resources" / "profiles" / "BBL"
@@ -195,10 +197,13 @@ def _finish(project: Path, out: Path, sel: dict, extra: dict, own: list = (), be
     with zipfile.ZipFile(project) as src:
         infos = src.infolist()
         files = {i.filename: src.read(i.filename) for i in infos}
-    plates = 0
+    ps = json.loads(files["Metadata/project_settings.config"])
+    real = (bed or {}).get("real", ps["printable_area"])
     if own or bed:
-        area = json.loads(files["Metadata/project_settings.config"])["printable_area"]
-        plates = _plates(files, list(own), area, (bed or {}).get("real", area))
+        _plates(files, list(own), ps["printable_area"], real)
+    # the prime tower, which the command line's arrange doesn't keep clear of: one place a plate, clear of its pieces
+    # (and where every nozzle reaches)
+    towers = _towers(files, ps, real, (bed or {}).get("arranged", real))
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
         for item in infos:
             data = files[item.filename]
@@ -206,12 +211,9 @@ def _finish(project: Path, out: Path, sel: dict, extra: dict, own: list = (), be
                 s = json.loads(data)
                 if bed:
                     s["printable_area"] = bed["real"]
-                    # the prime tower, which every nozzle uses, where they all reach (one place a plate: a plate
-                    # without one gets the default, x = 15, which one of an H2D's nozzles can't reach)
-                    x0 = _area(bed["arranged"])[0]
-                    xs, ys = s.get("wipe_tower_x") or ["15"], s.get("wipe_tower_y") or ["220"]
-                    s["wipe_tower_x"] = [f"{max(float(xs[min(i, len(xs) - 1)]), x0 + 5):g}" for i in range(plates)]
-                    s["wipe_tower_y"] = [ys[min(i, len(ys) - 1)] for i in range(plates)]
+                if towers:
+                    s["wipe_tower_x"] = [f"{x:g}" for x, _ in towers]
+                    s["wipe_tower_y"] = [f"{y:g}" for _, y in towers]
                 if sel["bed"]:
                     s["curr_bed_type"] = sel["bed"]
                 s.update(whole)
@@ -236,6 +238,74 @@ def _finish(project: Path, out: Path, sel: dict, extra: dict, own: list = (), be
                     keys = "".join(f'\n    <metadata key="{k}" value="{v}"/>' for k, v in extra.items())
                     data = re.sub(r'<object id="[^"]*">', lambda m: m[0] + keys, data.decode()).encode()
             dst.writestr(item.filename, data)
+
+
+# The prime tower's room: a square of prime_tower_width, at most TOWER_MAX (Bambu Studio sizes the tower itself, and
+# the setting can be far more: 60 on an H2D, whose towers come out under 30), its brim, and TOWER_CLEAR from the pieces
+TOWER_MAX, TOWER_CLEAR = 40, 5
+
+
+def _footprints(files: dict, area: list) -> list:
+    """Each plate's pieces as (x0, y0, x1, y1) boxes, on that plate."""
+    meshes, comps = {}, {}
+    attr = lambda tag, k: (re.search(rf'\b{k}="([^"]*)"', tag) or [None, None])[1]
+    for name, data in files.items():
+        if not (name.startswith("3D/") and name.endswith(".model")):
+            continue
+        for tag, body in re.findall(r"(<object [^>]*>)(.*?)</object>", data.decode(), re.S):
+            key = ("/" + name, attr(tag, "id"))
+            v = re.findall(r'<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"', body)
+            if v:
+                meshes[key] = np.array(v, float)
+            comps[key] = [((attr(c, "p:path") or key[0]), attr(c, "objectid"), attr(c, "transform"))
+                          for c in re.findall(r"<component [^>]*>", body)]
+
+    def points(key, t):
+        m = np.array([float(x) for x in t.split()]) if t else np.array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.])
+        own = [meshes[key]] if key in meshes else []
+        p = np.vstack(own + [points((path, oid), ct) for path, oid, ct in comps.get(key, [])] or [np.zeros((0, 3))])
+        return p @ m[:9].reshape(3, 3) + m[9:]
+    ms = files["Metadata/model_settings.config"].decode()
+    plates = [re.findall(r'key="object_id" value="(\d+)"', b) for b in re.findall(r"<plate>.*?</plate>", ms, re.S)]
+    origin = _grid(len(plates), area)
+    model = files["3D/3dmodel.model"].decode()
+    where = {o: n for n, p in enumerate(plates) for o in p}
+    out = [[] for _ in plates]
+    for tag in re.findall(r"<item [^>]*>", model):
+        o = attr(tag, "objectid")
+        p = points(("/3D/3dmodel.model", o), attr(tag, "transform"))
+        if o in where and len(p):
+            (ox, oy), n = origin[where[o]], where[o]
+            out[n].append((p[:, 0].min() - ox, p[:, 1].min() - oy, p[:, 0].max() - ox, p[:, 1].max() - oy))
+    return out
+
+
+def _towers(files: dict, s: dict, area: list, reach: list) -> list:
+    """Where each plate's prime tower goes (its corner, as wipe_tower_x and _y): where the preset puts it if that's
+    clear of the pieces, the printer's no-print corner (bed_exclude_area) and the edges of `reach`, or else the
+    nearest place that is. (A plate with no clear place keeps the preset's: Bambu Studio then says so when it
+    slices, and the tower can be dragged.)"""
+    plates = _footprints(files, area)
+    side = min(float(s.get("prime_tower_width") or 35), TOWER_MAX)
+    brim = max(float(s.get("prime_tower_brim_width") or 3), 3)          # -1: chosen by Bambu Studio
+    xs, ys = s.get("wipe_tower_x") or ["15"], s.get("wipe_tower_y") or ["220"]
+    no_print = [_area(s["bed_exclude_area"])] if len(s.get("bed_exclude_area") or []) >= 3 else []
+    x0, y0, x1, y1 = _area(reach)
+    lo_x, lo_y, hi_x, hi_y = x0 + brim, y0 + brim, x1 - side - brim, y1 - side - brim
+    hit = lambda a, b, gap: a[0] < b[2] + gap and b[0] < a[2] + gap and a[1] < b[3] + gap and b[1] < a[3] + gap
+    out = []
+    for n, pieces in enumerate(plates):
+        want = (float(xs[min(n, len(xs) - 1)]), float(ys[min(n, len(ys) - 1)]))
+        want = (min(max(want[0], lo_x), hi_x), min(max(want[1], lo_y), hi_y))
+
+        def clear(x, y):
+            t = (x - brim, y - brim, x + side + brim, y + side + brim)
+            return not any(hit(t, p, TOWER_CLEAR) for p in pieces) and not any(hit(t, e, 1) for e in no_print)
+        spots = [(x, y) for x in np.arange(lo_x, hi_x + 0.01, 2.5) for y in np.arange(lo_y, hi_y + 0.01, 2.5)]
+        best = want if clear(*want) else min((p for p in spots if clear(*p)), default=want,
+                                             key=lambda p: (p[0] - want[0]) ** 2 + (p[1] - want[1]) ** 2)
+        out.append((round(float(best[0]), 1), round(float(best[1]), 1)))
+    return out
 
 
 def _check(project: Path, src: Path) -> None:
