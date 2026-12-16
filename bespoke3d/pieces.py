@@ -4,6 +4,7 @@ can move them apart) and a 3MF for the slicer (pieces as separate, named objects
 A piece can ask for a filament of its own (say, inlaid letters in a second colour): the 3MF then carries Bambu
 Studio's own settings file (Metadata/model_settings.config), which Bambu Studio and Orca Slicer read, so the
 piece arrives on that filament."""
+import json
 import struct
 import zipfile
 from dataclasses import dataclass
@@ -29,6 +30,9 @@ class Piece:
     # the slicer's filament for it, counting from 1 (0: the object's, normally the first). With a group, a piece on
     # another filament is a part of that object in its own colour, e.g. inlaid letters
     filament: int = 0
+    # printed on a plate of its own (in Bambu Studio), e.g. a clear window in another material: no filament changes
+    # or prime tower for it on the others' plate, and its own temperatures and build plate
+    own_plate: bool = False
 
 
 def solids(shape) -> list:
@@ -102,6 +106,9 @@ def write_3mf(path: Path, pieces: list) -> None:
         z.writestr("3D/3dmodel.model", model)
         if any(q.filament for q in pieces):
             z.writestr("Metadata/model_settings.config", _model_settings(pieces, ids, group_ids))
+        own = sorted({q.group or q.name for q in pieces if q.own_plate})
+        if own:                    # for bambu.arranged_project (slicers pass over files they don't know)
+            z.writestr("Metadata/bespoke.json", json.dumps({"own_plate": own}))
 
 
 def _model_settings(pieces, ids, group_ids) -> str:

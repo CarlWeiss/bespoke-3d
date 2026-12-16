@@ -33,8 +33,10 @@ in packs/personal, which git leaves alone.
 
 Run:  python serve.py [port]
 """
+import errno
 import json
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -444,7 +446,7 @@ def _item_pieces_locked(d, params) -> tuple[list, dict]:
             pieces = [Piece(d.title, build_shape(d, params))]
     if len(pieces) > 1:
         pieces = [Piece(f"{d.title} - {q.name}", q.export if q.export is not None else q.shape, group=q.group,
-                        filament=q.filament) for q in pieces]
+                        filament=q.filament, own_plate=q.own_plate) for q in pieces]
     return pieces, d.slicer_for(params)
 
 
@@ -652,8 +654,27 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+class Server(ThreadingHTTPServer):
+    """The web server, which won't start on a port that's already in use. (On Windows, the usual SO_REUSEADDR lets a
+    second server bind a port another one holds, without an error, and the old one goes on answering: so a restart
+    seems to work but changes nothing. An exclusive bind refuses that, and keeps any other server off this one's port.)"""
+    if sys.platform == "win32":
+        allow_reuse_address = False
+
+        def server_bind(self):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            super().server_bind()
+
+
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
-    server = ThreadingHTTPServer(("127.0.0.1", port), partial(Handler, directory=str(VIEWER)))
+    try:
+        server = Server(("127.0.0.1", port), partial(Handler, directory=str(VIEWER)))
+    except OSError as e:
+        # in use: EADDRINUSE (10048 on Windows), or EACCES (10013) when the other holds it exclusively
+        if e.errno in (errno.EADDRINUSE, errno.EACCES) or getattr(e, "winerror", None) in (10048, 10013):
+            sys.exit(f"Port {port} is already in use: is Bespoke 3D (or something else) still running? Stop it, or "
+                     f"start on another port: python serve.py {port + 1}")
+        raise
     print(f"Bespoke 3D at http://localhost:{port}", flush=True)
     server.serve_forever()
