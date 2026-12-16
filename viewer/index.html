@@ -754,7 +754,7 @@ function setUnits(u) {
 // ---------- saved settings (stored by the server in presets/<design>.json) ----------
 let currentPreset = '';
 async function renderPresets(d, host) {
-  host.innerHTML = `<div class="presets adv-only"><select aria-label="Saved settings"><option value="">Saved settings…</option></select>
+  host.innerHTML = `<div class="presets pick"><select aria-label="Saved settings"><option value="">Saved settings…</option></select>
       <button type="button" class="btn ghost del" disabled>Delete</button></div>
     <div class="presets"><input type="text" maxlength="60" placeholder="Name these settings" aria-label="Name for these settings">
       <button type="button" class="btn ghost save">Save</button></div>`;
@@ -764,6 +764,7 @@ async function renderPresets(d, host) {
   const fill = (items, pick) => {
     list = items; sel.length = 1;
     for (const it of items) sel.add(new Option(it.name, it.name, false, it.name === pick));
+    host.querySelector('.pick').style.display = items.length ? '' : 'none';   // in both modes, once there's one
     disarm(); del.disabled = !mine();
   };
   // only your own can be deleted: starting points come with the app or a pack
