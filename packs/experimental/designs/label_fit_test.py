@@ -6,7 +6,6 @@ from bespoke3d import Param, design
 
 @design(
     title="Label fit test",
-    section="Pantry bin extras",
     easy=False,           # a test piece: Advanced mode only
     description="A short piece of bin wall with the label holder, to check that a printed label "
                 "slides in and stays put before printing a full bin. Prints upright like the bin "

@@ -7,11 +7,16 @@ piece arrives on that filament."""
 import json
 import struct
 import zipfile
+from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
 import cadquery as cq
+import numpy as np
+from OCP.TopLoc import TopLoc_Location
+
+VERSION = 2         # of the files written here: raise it when they change, so cached ones are made again
 
 
 @dataclass
@@ -39,26 +44,64 @@ def solids(shape) -> list:
     return [s for v in (shape.vals() if isinstance(shape, cq.Workplane) else [shape]) for s in v.Solids()]
 
 
+_MESHES = OrderedDict()     # (what a solid is, before it's placed) -> its mesh: see _solid_mesh
+_MESHES_MAX = 3_000_000     # triangles kept, all together (about 150 MB): a sheet of 12 labels is 260,000
+
+
+def _solid_mesh(s, tol, ang):
+    """(points, triangles) of one solid, as arrays. Remembered by the solid itself, wherever it's placed, so the same
+    solid moved or turned (Shape.moved, not .translate or .rotate, which copy it) is only meshed once."""
+    here = s.wrapped.Location()
+    base = s.wrapped.Located(TopLoc_Location())
+    key = (hash(base), int(base.Orientation()), tol, ang)
+    got = _MESHES.get(key)
+    if got is None or not got[0].IsSame(base):
+        v, f = cq.Shape.cast(base).tessellate(tol, ang)
+        at, pts, ids = {}, [], []
+        for p in v:
+            k = tuple(round(c, 5) for c in p.toTuple())
+            if k not in at:
+                at[k] = len(pts)
+                pts.append(k)
+            ids.append(at[k])
+        tris = [t for t in ((ids[a], ids[b], ids[c]) for a, b, c in f) if len(set(t)) == 3]
+        got = _MESHES[key] = (base, np.array(pts, float).reshape(-1, 3), np.array(tris, int).reshape(-1, 3))
+        kept = sum(len(m[2]) for m in _MESHES.values())
+        while kept > _MESHES_MAX and len(_MESHES) > 1:
+            kept -= len(_MESHES.popitem(last=False)[1][2])
+    _MESHES.move_to_end(key)
+    _, pts, tris = got
+    if not here.IsIdentity():
+        t = here.Transformation()
+        m = np.array([[t.Value(r, c) for c in range(1, 5)] for r in range(1, 4)])
+        pts = (pts @ m[:, :3].T + m[:, 3]).round(5)
+    return pts, tris
+
+
 def mesh(shape, tol=0.05, ang=0.1):
-    """(points, triangles) of all the solids in shape (or of an imported mesh)."""
+    """(points, triangles) of all the solids in shape (or of an imported mesh). Each solid's faces share their
+    points along the edges: a 3MF isn't stitched up when it's opened, and with loose faces Bambu Studio loses outlines
+    (whole letters of a label, say)."""
     if hasattr(shape, "f") and hasattr(shape, "v"):
         return shape.v.tolist(), shape.f.tolist()
     pts, tris = [], []
     for s in solids(shape):
-        v, f = s.tessellate(tol, ang)
-        n = len(pts)
-        pts += [p.toTuple() for p in v]
-        tris += [(a + n, b + n, c + n) for a, b, c in f]
+        v, f = _solid_mesh(s, tol, ang)
+        tris += (f + len(pts)).tolist()
+        pts += v.tolist()
     return pts, tris
 
 
 def write_stl(path: Path, pieces: list) -> list:
     """Binary STL of all the pieces. Returns what the viewer needs to move them apart."""
     body, info, total = [], [], 0
+    facet = np.dtype([("normal", "<f4", 3), ("corners", "<f4", (3, 3)), ("extra", "<u2")])
     for q in pieces:
         pts, tris = mesh(q.shape)
-        for t in tris:
-            body.append(struct.pack("<12fH", 0, 0, 0, *pts[t[0]], *pts[t[1]], *pts[t[2]], 0))
+        facets = np.zeros(len(tris), facet)
+        if tris:
+            facets["corners"] = np.asarray(pts, float)[np.asarray(tris, int)]
+        body.append(facets.tobytes())
         info.append({"name": q.name, "tris": len(tris), "explode": list(q.explode)}
                     | ({"screw": list(q.screw)} if q.screw else {}) | ({"filament": q.filament} if q.filament else {}))
         total += len(tris)

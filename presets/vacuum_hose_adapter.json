@@ -1,0 +1,16 @@
+{
+  "2½ in vacuum end (male)": {
+    "params": {
+      "vac_tip": 57.5,
+      "vac_base": 58.5,
+      "vac_length": 40,
+      "hose_od": 60.0,
+      "hose_valley": 55.0,
+      "pitch": 5.0,
+      "label": "2.5\" MALE"
+    },
+    "saved": "2026-12-21 12:00",
+    "blurb": "Locks onto a cut 2½ in ringed hose and pushes into the shop vac's inlet.",
+    "order": 20
+  }
+}

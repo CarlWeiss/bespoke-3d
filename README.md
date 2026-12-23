@@ -53,11 +53,11 @@ checks. Bring your favorite model.
 | Design | What it's for |
 | --- | --- |
 | Container | Round or rectangular cups, pots, boxes, bins and trays, with switchable features |
-| Bin label | Slide-in labels for a bin's label holder, a sheet of them at once |
+| Container label | Slide-in labels for the Container's label holder, a sheet of them at once: two colors with the text flush in the face, printed face down, or raised text |
 | Cabinet riser | A raised shelf for cups and dishes that doubles the space in a cabinet; prints without supports |
 | Tiered can riser | A stepped riser so back-row cans stay visible |
 | Wall spice shelf | A screw-mounted shelf for inside a pantry door or on a wall |
-| Vacuum hose adapter | 2½" connectors for a plain ringed hose: a vacuum end and a tool end, with a locking collar |
+| Vacuum hose adapter | Connectors for a plain ringed hose of any size: a vacuum end and a tool end, with a locking collar. Ready-made 2½" profiles |
 | Wall hook | A screw-mounted coat hook |
 | Wine glass rail | An under-cabinet rail that holds stemware |
 

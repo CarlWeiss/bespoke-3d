@@ -29,6 +29,7 @@ import json
 import math
 import sys
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,6 +38,7 @@ from typing import Callable, Sequence, Union
 import cadquery as cq
 
 from . import imports, packs
+from . import pieces as pieces_3mf
 
 ROOT = Path(__file__).resolve().parent.parent
 DESIGNS_DIR = ROOT / "designs"
@@ -111,6 +113,25 @@ def nozzle() -> SimpleNamespace:
     """The target nozzle: .nozzle, .line (line width), .layer (layer height), .bevel."""
     n = get_setup()["nozzle"]
     return SimpleNamespace(nozzle=n, **NOZZLES[n])
+
+
+_REUSED = OrderedDict()
+_REUSED_MAX = 64
+
+
+def reuse(fn, *args):
+    """fn(*args), remembered between builds: for a part that takes a while and often comes out the same again, such as
+    one label of a sheet when only another's text changed. (Designs are loaded afresh for every request, so an
+    lru_cache in one is always empty.) It's made again if the nozzle or any shared helper (designs/_*.py) changes, so
+    fn must be in a helper, and depend on nothing else. Place what you get with .moved(): that keeps its mesh too."""
+    files = tuple((f.name, f.stat().st_mtime_ns) for f in sorted(DESIGNS_DIR.glob("_*.py")))
+    key = (fn.__module__, fn.__qualname__, args, get_setup()["nozzle"], files)
+    if key not in _REUSED:
+        _REUSED[key] = fn(*args)
+        while len(_REUSED) > _REUSED_MAX:
+            _REUSED.popitem(last=False)
+    _REUSED.move_to_end(key)
+    return _REUSED[key]
 
 
 def lines(n_or_fn):
@@ -300,6 +321,8 @@ class Design:
         src = self.path.read_bytes() if self.path else b""
         if self.mesh:
             src += f"imports v{imports.VERSION}".encode()
+        elif self.pieces or self.slicer:         # goes to the slicer as a 3MF
+            src += f"pieces v{pieces_3mf.VERSION}".encode()
         # shared helpers (designs/_*.py, and a pack's own) change the shape too, so they're part of the key
         own = [self.path.parent] if self.path and self.path.parent != DESIGNS_DIR and self.path.suffix == ".py" else []
         src += b"".join(f.read_bytes() for d in [DESIGNS_DIR, *own] for f in sorted(d.glob("_*.py")))

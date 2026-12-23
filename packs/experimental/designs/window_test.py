@@ -9,7 +9,6 @@ MARK_DEPTH = 0.5      # engraved code on each sample's end
 
 @design(
     title="Window test",
-    section="Pantry bin extras",
     easy=False,           # a test piece: Advanced mode only
     description="Short sections of the windowed bin's wall, one per window style, to check print "
                 "quality (stringing, seams, even layers) in a few grams instead of a whole bin. Each has "

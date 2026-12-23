@@ -1,0 +1,19 @@
+{
+  "Container label - two colors": {
+    "params": {
+      "lettering": "Embedded, two colors",
+      "face_down": 1
+    },
+    "saved": "2026-12-21 12:00",
+    "blurb": "A slide-in label for a container, with the text set flush into its face in a second color. Prints face down.",
+    "order": 7
+  },
+  "Container label - raised text": {
+    "params": {
+      "lettering": "Raised, one color"
+    },
+    "saved": "2026-12-21 12:00",
+    "blurb": "A slide-in label for a container, in one color, with raised text.",
+    "order": 8
+  }
+}

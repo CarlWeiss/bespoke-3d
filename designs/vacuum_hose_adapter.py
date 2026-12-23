@@ -1,4 +1,5 @@
-"""2 1/2" vacuum hose connectors for a plain ringed hose (cut end, no cuff), one for each end of it:
+"""Vacuum hose connectors for a plain ringed hose (cut end, no cuff) of any size, one for each end of it. The
+defaults are the tested 2 1/2" shop vac fit, which presets/ also has as ready-made profiles:
 - Vacuum end: male, pushes into the shop vac's hose inlet like the hose's own cuff.
 - Tool end: female, wands and accessories push into it.
 
@@ -11,41 +12,10 @@ import cadquery as cq
 
 from bespoke3d import Param, design, lines
 from bespoke3d.pieces import Piece
+from _pipe import revolve as _revolve, thread as _thread
 
 TAPER = 2.5            # how much narrower the fingers are at their tips than at their roots (radius, mm)
 SCREW_PITCH, SCREW_DEPTH = 4.0, 1.5
-
-
-def _thread(r, depth, pitch, z0, length, phase=None):
-    """A spiral rib with 45 degree sides (prints without supports) on a round surface of radius r, from z0 for
-    length. depth > 0 stands out from a core; depth < 0 stands in from a bore. phase: a height where the rib's
-    middle crosses +X, so two threads can be made to mesh. The rib grows out of the wall at 45 degrees at its
-    bottom end, as a cut flat across there would leave its first turn overhanging with nothing under it."""
-    sink = -0.3 if depth > 0 else 0.3                 # root buried in the wall, so the union is solid
-    phase = z0 if phase is None else phase
-    start = phase + (math.floor((z0 - phase) / pitch) - 1) * pitch      # start and end past the band, then trim
-    helix = cq.Wire.makeHelix(pitch, length + 3 * pitch, r + sink, center=cq.Vector(0, 0, start))
-    half = min(abs(depth), pitch * 0.45)              # half the rib's width at its root
-    tri = cq.Workplane("XZ").polyline([(r + sink, start - half), (r + depth, start), (r + sink, start + half)]).close()
-    rib = tri.sweep(cq.Workplane("XY").add(helix), isFrenet=True)
-    # the band the rib is trimmed to: its edge on the rib's side starts at the wall and slopes out (or in) at 45
-    # degrees, so the rib's start is a 45 degree ramp, not a flat underside
-    s, ramp = (1 if depth > 0 else -1), abs(depth) + 1
-    band = _revolve([(r - 2 * s, z0), (r, z0), (r + s * ramp, z0 + ramp),
-                     (r + s * ramp, z0 + length), (r - 2 * s, z0 + length)])
-    return rib.intersect(band)
-
-
-def _revolve(pts):
-    clean = []
-    for q in pts:                                     # one rib ends where the next starts
-        if not clean or math.dist(q, clean[-1]) > 1e-6:
-            clean.append(q)
-    if math.dist(clean[0], clean[-1]) < 1e-6:
-        clean.pop()
-    return cq.Workplane("XZ").polyline(clean).close().revolve(360, (0, 0, 0), (0, 1, 0))
-
-
 LABEL_DEPTH = 0.6
 
 
@@ -82,8 +52,8 @@ def _label(text, r, z_mid, size):
 
 def _hose_params():
     return [
-        Param("hose_od", "Hose: outside diameter at the ridges", 60.0, 40, 90, 0.1),
-        Param("hose_valley", "Hose: outside diameter between the ridges", 55.0, 35, 90, 0.1,
+        Param("hose_od", "Hose: outside diameter at the ridges", 60.0, 25, 130, 0.1),
+        Param("hose_valley", "Hose: outside diameter between the ridges", 55.0, 23, 125, 0.1,
               help="The rings inside the fingers reach in to just short of this."),
         Param("pitch", "Hose: ridge spacing", 5.0, 2.5, 15, 0.1,
               help="Ridge to ridge along the hose. Measure across 10 ridges and divide by 10."),
@@ -231,21 +201,21 @@ MEASURE = (" Print the connector upright as shown and the collar flat side down,
 
 @design(
     title='Vacuum end (male)',
-    section='Vacuum hose 2½"',
+    section='Vacuum hose',
     description="Goes on the end of a plain ringed hose that connects to the shop vac: it pushes into the vacuum's "
-                "2½\" hose inlet (a RIDGID, say) like the hose's own cuff, and a screw-on collar locks the hose in."
-                + MEASURE,
+                "hose inlet like the hose's own cuff, and a screw-on collar locks the hose in. Starts at 2½\" (a RIDGID "
+                "shop vac, say); change the sizes for any other hose." + MEASURE,
     pieces=lambda p: _pieces(p, True),
     params=[
         # 63 -> 64 mm here printed too big for the inlet; its 59.3 mm bore became the tool end's socket instead.
         # 57 -> 58 then printed about 0.5 mm loose.
-        Param("vac_tip", "Vacuum end: outside diameter at the tip", 57.5, 45, 80, 0.1,
+        Param("vac_tip", "Vacuum end: outside diameter at the tip", 57.5, 25, 130, 0.1,
               help="Outside diameter at the end that goes into the vacuum. A little under the inlet's inside diameter."),
-        Param("vac_base", "Vacuum end: outside diameter at the flange", 58.5, 45, 80, 0.1,
+        Param("vac_base", "Vacuum end: outside diameter at the flange", 58.5, 25, 130, 0.1,
               help="It tapers out to this, so it wedges tight as you push it in. Measure the inlet's "
                    "inside diameter and set this about 0.5 mm over it."),
         Param("vac_length", "Vacuum end: length", 40, 15, 80, 1, help="How far it goes into the vacuum."),
-        *_hose_params(), *_common_params('2.5" MALE'),
+        *_hose_params(), *_common_params('MALE'),
     ],
 )
 def vacuum_end(p):
@@ -254,24 +224,24 @@ def vacuum_end(p):
 
 @design(
     title='Tool end (female)',
-    section='Vacuum hose 2½"',
-    description="Goes on the other end of the hose: wands and accessories with a 2½\" end push into it, and a "
-                "screw-on collar locks the hose in." + MEASURE,
+    section='Vacuum hose',
+    description="Goes on the other end of the hose: wands and accessories push into it, and a screw-on collar "
+                "locks the hose in. Starts at 2½\"; change the sizes for any other hose." + MEASURE,
     pieces=lambda p: _pieces(p, False),
     params=[
         # tested: a straight 59.3 mm bore (printed with a 0.6 nozzle in PLA) takes the wand (56 mm at its tip,
         # 58 mm 35 mm back) well, and 59.3 printed again was about 0.5 mm loose. A socket tapered
         # 57.7 -> 55.7 mm to wedge the wand printed too tight to fit.
-        Param("tool_mouth", "Tool socket: inside diameter at the mouth", 58.8, 40, 80, 0.1,
+        Param("tool_mouth", "Tool socket: inside diameter at the mouth", 58.8, 25, 130, 0.1,
               help="Smaller grips tighter. Printed holes come out a little small, so this is over the wand's "
                    "outside diameter."),
         # 1 mm narrower at the bottom, the same taper as the vacuum end, so the wand wedges in as it goes deeper
-        Param("tool_deep", "Tool socket: inside diameter at the bottom", 57.8, 40, 80, 0.1,
+        Param("tool_deep", "Tool socket: inside diameter at the bottom", 57.8, 25, 130, 0.1,
               help="The same as the mouth for a straight bore. Less tapers the socket so the wand wedges in; "
                    "never more than the mouth."),
         Param("tool_depth", "Tool socket: depth", 35, 15, 80, 1,
               help="Where you measured the wand's wider diameter, back from its tip."),
-        *_hose_params(), *_common_params('2.5" FEMALE'),
+        *_hose_params(), *_common_params('FEMALE'),
     ],
 )
 def tool_end(p):

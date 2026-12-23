@@ -7,11 +7,10 @@ from bespoke3d import Param, design
 
 @design(
     title="Label fit sampler",
-    section="Pantry bin extras",
     easy=False,           # a test piece: Advanced mode only
     description="Full labels at several fit settings, printed together. Each has its fit value engraved "
                 "on the back. Slide each into the holder (the Label fit test or a bin) and pick the one "
-                "that slides in easily but doesn't rattle; then use that value in the Bin label's "
+                "that slides in easily but doesn't rattle; then use that value in the Container label's "
                 "\"Fit: loosen edges by\". Every label is identical apart from its fit, so the fit is "
                 "the only thing you're comparing. Print flat, text up, with the filament and settings "
                 "you'll print labels with.",

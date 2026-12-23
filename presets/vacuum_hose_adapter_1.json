@@ -1,0 +1,16 @@
+{
+  "2½ in tool end (female)": {
+    "params": {
+      "tool_mouth": 58.8,
+      "tool_deep": 57.8,
+      "tool_depth": 35,
+      "hose_od": 60.0,
+      "hose_valley": 55.0,
+      "pitch": 5.0,
+      "label": "2.5\" FEMALE"
+    },
+    "saved": "2026-12-21 12:00",
+    "blurb": "Locks onto the hose's other end: 2½ in wands and accessories push into it.",
+    "order": 21
+  }
+}

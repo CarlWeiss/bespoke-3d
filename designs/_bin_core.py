@@ -37,7 +37,7 @@ BIN_HELP = {
     "grip": "Thickness of the rounded bead along the scoop edge, where your fingers hold the bin. 0 for a "
             "plain edge.",
     "rim_radius": "How gently the scoop's sides curve into the top rim. Bigger is softer on the hand.",
-    "label": "Adds the slide-in holder for an 80 x 22 mm label (print labels with the Bin label design). "
+    "label": "Adds the slide-in holder for an 80 x 22 mm label (print labels with the Container label design). "
              "Its size never changes, so every label fits every bin.",
     "window_shape": "Hexagons printed best in your tests. Slots: straight sides, the most even layers. "
                     "Diamonds: woven look, but their sloped edges slow the printer on every layer.",

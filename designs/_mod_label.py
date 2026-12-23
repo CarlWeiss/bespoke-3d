@@ -1,4 +1,4 @@
-"""Label holder: slide-in rails for an 80 x 22 mm label (the Bin label design), on the front pull if there is
+"""Label holder: slide-in rails for an 80 x 22 mm label (the Container label design), on the front pull if there is
 one, otherwise on the front wall. Its size never changes, so every label fits every bin."""
 from _bin_core import BIN_HELP, label_box, label_holder, too_narrow
 from _label_spec import LABEL_W, RAIL_W, label_rails
