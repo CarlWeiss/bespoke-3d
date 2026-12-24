@@ -219,11 +219,24 @@
   dialog.panel .note.warn { color: #e8c37a; }
   #ap-body ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
   #ap-body .t { font-weight: 600; }
+  fieldset.mode.stack > * + * { margin-top: 10px; }
+  dialog.panel fieldset.mode.stack label { flex-direction: column; align-items: stretch; gap: 4px; color: #b8bcc6; }
+  /* the assistant */
+  #s-assist[hidden] { display: none; }
+  #as-form { display: flex; flex-direction: column; gap: 6px; }
+  #as-text { width: 100%; resize: vertical; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line);
+             background: #12141a; color: inherit; font: inherit; }
+  #as-log:empty { display: none; }
+  #as-log { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+  #as-log ul { margin: 0; padding-left: 16px; }
+  #as-log .q { font-weight: 600; }
+  #as-log .btn { align-self: flex-start; padding: 3px 10px; font-size: 12px; }
+  #checks .btn { margin-left: 6px; padding: 1px 8px; font-size: 12px; }
 </style>
 </head>
 <body>
 <aside id="left">
-  <button id="setup-btn" type="button" aria-haspopup="dialog">⚙ Printer setup<span class="muted" id="setup-sum"></span></button>
+  <button id="setup-btn" type="button" aria-haspopup="dialog">⚙ Settings<span class="muted" id="setup-sum"></span></button>
   <div id="mode" role="group" aria-label="Interface"><button type="button" data-m="easy">Easy</button><button type="button" data-m="advanced">Advanced</button></div>
   <button id="gallery-btn" type="button" class="btn ghost" aria-controls="gallery">＋ Start something new</button>
   <input id="import-file" type="file" accept=".stl,.3mf" hidden>
@@ -242,13 +255,14 @@
 
 <main id="stage">
   <div id="toast"></div>
-  <button id="nozzle-badge" type="button" hidden title="Change in Printer setup"></button>
+  <button id="nozzle-badge" type="button" hidden title="Change in Settings"></button>
   <dialog id="setup" class="panel" aria-labelledby="setup-title">
-    <h2 id="setup-title">Printer setup</h2>
+    <h2 id="setup-title">Settings</h2>
     <form method="dialog">
       <div class="note" id="su-intro" hidden>Sizes are checked against your printer's build plate, and walls are made in
-        whole lines of your nozzle. You can change this any time with ⚙ Printer setup.</div>
-      <label>Printer<select id="su-printer"></select></label>
+        whole lines of your nozzle. You can change this any time in ⚙ Settings.</div>
+      <fieldset class="mode stack"><legend>Printer</legend>
+      <label>Model<select id="su-printer"></select></label>
       <div>
         <div class="muted small" style="margin-bottom:4px">Build volume (mm)</div>
         <div class="bed">
@@ -259,6 +273,7 @@
       </div>
       <label>Target nozzle<select id="su-nozzle"></select></label>
       <div class="note" id="su-note"></div>
+      </fieldset>
       <fieldset class="mode"><legend>Show</legend>
         <label><input type="radio" name="su-mode" value="easy"> <span>Easy <span class="muted">· start from examples,
           the everyday settings only</span></span></label>
@@ -271,6 +286,13 @@
           <button type="button" class="btn ghost" id="su-add-pack">Add a pack from a file…</button>
           <input type="file" id="pack-file" accept=".zip" hidden>
         </div></fieldset>
+      <fieldset class="mode" id="su-ai"><legend>Assistant</legend>
+        <label><input type="checkbox" id="su-assistant"> <span>Change settings by describing what you want
+          <span class="muted">· uses Claude</span></span></label>
+        <div class="note" style="margin-top:6px">What you type goes to Anthropic, with the open design's settings (any
+          label text included). It asks through Claude Code on this computer, so requests count towards your Claude plan's
+          limits. To sign in, run <b>claude</b> in a terminal once.</div>
+      </fieldset>
       <div class="error small" id="su-error"></div>
       <div class="actions">
         <button type="button" class="btn ghost" id="su-cancel">Cancel</button>
@@ -282,7 +304,7 @@
     <h2 id="sh-title">Share your designs</h2>
     <form method="dialog">
       <div class="note">Makes a pack file (.zip) of what you pick: each design with the files it uses and the settings
-        you've saved for it. Anyone with Bespoke 3D can add it with <b>Add a pack from a file</b> in Printer setup.</div>
+        you've saved for it. Anyone with Bespoke 3D can add it with <b>Add a pack from a file</b> in Settings.</div>
       <label>Pack name<input type="text" id="sh-name" maxlength="60" placeholder="e.g. Kitchen bins"></label>
       <label>Description<input type="text" id="sh-desc" maxlength="300" placeholder="Optional: what's in it"></label>
       <fieldset class="mode"><legend>Your designs</legend><div id="sh-designs"></div></fieldset>
@@ -354,6 +376,13 @@
 
 <aside id="right">
   <section id="s-head"><button type="button" class="btn ghost" id="back-btn" hidden title="Back to “What are you making?”">← Back</button><h2 id="title">—</h2><div class="desc" id="desc"></div></section>
+  <section id="s-assist" hidden>
+    <h1>Describe a change</h1>
+    <form id="as-form"><textarea id="as-text" rows="2" maxlength="2000" aria-label="Describe a change"
+      placeholder="e.g. make it fit a 90 mm jar"></textarea>
+      <button type="submit" class="btn" id="as-go">Change it</button></form>
+    <div id="as-log" aria-live="polite"></div>
+  </section>
   <section id="s-params"></section>
   <section id="s-print">
     <h1>Print</h1>
@@ -372,6 +401,8 @@
       <div><div class="muted small">Infill (thick parts) %</div><input type="number" id="infill" min="0" max="100" step="5" value="15"></div>
     </div>
     <dl id="print-info"></dl>
+    <button class="btn ghost" id="slice" style="width:100%" title="Slices it with the printer, process and filament selected in Bambu Studio, without opening it">Get the actual time from Bambu Studio</button>
+    <div id="slice-status" class="muted small" aria-live="polite"></div>
     <div id="checks"></div>
     <div class="row"><button class="btn" id="open">Open in</button>
       <select id="app" style="flex:0 0 90px"><option value="bambu">Bambu</option><option value="orca">Orca</option></select></div>
@@ -795,7 +826,7 @@ async function renderPresets(d, host) {
     const it = list.find(x => x.name === sel.value); if (!it) return;
     // start from defaults so settings added to the design since saving get sensible values
     values = Object.fromEntries(d.params.map(p => [p.name, structuredClone(it.params[p.name] ?? p.default)]));
-    currentPreset = it.name; renderParams(d); scheduleBuild(0, true); toast(`Loaded “${it.name}”`);
+    currentPreset = it.name; assistLog = []; renderParams(d); scheduleBuild(0, true); toast(`Loaded “${it.name}”`);
   };
   if (curCollection) name.placeholder = `Name this piece of “${curCollection.name}”`;
   save.onclick = async () => {
@@ -937,6 +968,7 @@ function makeParam(p) {
 }
 
 function renderParams(d) {
+  renderAssist();
   const s = $('s-params');
   s.classList.toggle('show-help', localStorage.getItem('showHelp') === '1');
   s.innerHTML = d.params.length ? `<div class="phead"><h1>${isEasy() ? 'Settings' : 'Parameters'}</h1><span class="phtools">
@@ -980,7 +1012,7 @@ function renderParams(d) {
     reset.textContent = startValues ? 'Start over' : 'Reset to defaults';
     if (startValues) reset.title = `Back to “${startValues.name}” as it was when you picked it`;
     reset.onclick = () => {
-      currentPreset = startValues?.saved ? startValues.name : '';
+      currentPreset = startValues?.saved ? startValues.name : ''; assistLog = [];
       values = startValues ? structuredClone(startValues.values) : Object.fromEntries(d.params.map(p => [p.name, structuredClone(p.default)]));
       renderParams(d); scheduleBuild(0);
     };
@@ -1015,6 +1047,73 @@ function updateDims() {
   box.title = 'Width × depth × height. Inside: ' + names.map(n => `${n} ` + Object.entries(cur.inside[n])
     .map(([q, f]) => `${f < 0 ? '−' : '+'} ${Math.abs(f) === 1 ? '' : Math.abs(f) + ' × '}${q}`).join(' ')).join(', ');
 }
+
+// ---------- the assistant: describe a change, and Claude picks the settings (bespoke3d/assist.py) ----------
+// assistLog: what was asked of the open design, oldest first: {you, answer (as Claude sees it later), result}
+let assistLog = [], assistBusy = false, assistSeq = 0, assistError = '';
+function leaveAssist() { assistLog = []; assistBusy = false; assistError = ''; assistSeq++; $('as-text').value = ''; }
+const shownValue = (p, v) => p.kind === 'toggle' ? (v ? 'on' : 'off') : p.kind === 'text' ? `“${v}”`
+  : p.kind === 'text_list' ? v.map(r => r.filter(Boolean).join(' ')).join(', ') || 'none'
+  : p.kind === 'number' ? `${toShown(p, v)}${inInches(p) ? ' in' : p.unit === '%' ? '%' : p.unit ? ' ' + p.unit : ''}` : v;
+// whether Easy mode has a control for it: a change to one it hides says so
+const easyShows = p => isSwitch(p) || easyFilter(cur)(p);
+function renderAssist() {
+  const box = $('s-assist');
+  box.hidden = !(SETUP?.assistant && cur?.params.length); if (box.hidden) return;
+  $('as-go').disabled = assistBusy; $('as-go').textContent = assistBusy ? 'Thinking…' : 'Change it';
+  const log = $('as-log'), add = (tag, cls, text, to = log) => {
+    const e = document.createElement(tag); e.className = cls; e.textContent = text; to.appendChild(e); return e;
+  };
+  log.innerHTML = '';
+  if (assistError) add('div', 'error small', assistError);
+  const last = assistLog.at(-1); if (!last) return;
+  const r = last.result;
+  add('div', 'muted small', `“${last.you}”`);
+  if (r.reply) add('div', '', r.reply);
+  if (r.changes.length) {
+    const ul = add('ul', 'small', '');
+    for (const c of r.changes) {
+      const p = cur.params.find(q => q.name === c.name); if (!p) continue;
+      const li = add('li', '', `${p.label}: ${shownValue(p, c.from)} → `, ul);
+      add('b', '', shownValue(p, c.to), li);
+      const more = [c.why, c.auto && 'needed for the rest', isEasy() && !easyShows(p) && 'an Advanced setting',
+                    curCollection && p.style && 'shared by the collection when you save'].filter(Boolean).join('; ');
+      if (more) add('span', 'muted', ` (${more})`, li);
+    }
+  }
+  for (const n of r.notes) add('div', 'warn small', n);
+  for (const a of r.assumptions) add('div', 'muted small', `Assumed: ${a}`);
+  if (r.question) add('div', 'q', r.question);
+  if (r.changes.length) {
+    const b = add('button', 'btn ghost', 'Undo'); b.type = 'button'; b.disabled = assistBusy;
+    b.onclick = () => {       // only what it changed: anything set by hand since stays
+      for (const c of r.changes) if (JSON.stringify(values[c.name]) === JSON.stringify(c.to)) values[c.name] = structuredClone(c.from);
+      assistLog.pop(); renderParams(cur); scheduleBuild(0, true);
+    };
+  }
+}
+async function askAssist(text, shown = text) {
+  if (assistBusy || !cur) return;
+  const seq = ++assistSeq, d = cur;
+  assistBusy = true; assistError = ''; renderAssist();
+  try {
+    const r = await api('/api/assist', { design: d.id, params: values, text, units,
+                                         history: assistLog.map(({ you, answer }) => ({ you, answer })) });
+    if (seq !== assistSeq) return;      // another design was opened meanwhile
+    for (const c of r.changes) { c.from = structuredClone(values[c.name]); values[c.name] = structuredClone(c.to); }
+    const did = r.changes.map(c => `${d.params.find(p => p.name === c.name).label}: ${JSON.stringify(c.to)}`).join('; ');
+    assistLog.push({ you: shown, result: r, answer: [r.reply, did && `Changed (mm): ${did}.`, r.question].filter(Boolean).join(' ') || 'No change.' });
+    if ($('as-text').value.trim() === text) $('as-text').value = '';
+    assistBusy = false;
+    if (r.changes.length) { renderParams(d); scheduleBuild(0, true); }
+  } catch (e) {
+    if (seq !== assistSeq) return;
+    assistError = e.message;
+  }
+  assistBusy = false; renderAssist();
+}
+$('as-form').onsubmit = e => { e.preventDefault(); const t = $('as-text').value.trim(); if (t) askAssist(t); };
+$('as-text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('as-form').requestSubmit(); } };
 
 // ---------- Easy mode ----------
 const isEasy = () => document.body.classList.contains('easy');
@@ -1117,7 +1216,7 @@ async function rebuild(reframe) {
   }
 }
 function setBuildOk(ok) {
-  $('run').disabled = !ok; $('open').disabled = !ok;
+  $('run').disabled = !ok; $('open').disabled = !ok; $('slice').disabled = !ok || slicing;
   if (ok && $('run-status').textContent.startsWith('Fix the shape')) $('run-status').textContent = '';
 }
 
@@ -1133,12 +1232,12 @@ function renderPrintInfo(meta) {
   const printed = shell + (meta.volume_cm3 - shell) * (Math.min(100, Math.max(0, +$('infill').value)) / 100);
   const g = printed * MATERIALS[mat].density * copies * (1 + extra);
   const cost = g / 1000 * priceOf(mat);
-  // Time: plastic volume / average flow, scaled for layer height (thinner layers = slower),
-  // plus ~3 s per layer change and ~6 min of heating/calibration per plate.
+  // Time: each layer's plastic at the material's average flow for this nozzle (thinner layers flow less), plus
+  // ~3.6 s a layer, but never less than the material's shortest layer; and ~6 min of heating/calibration.
+  // (MATERIALS in bespoke3d/__init__.py says where the numbers come from.)
   const lh = +$('layer').value, layers = Math.ceil(z / lh);
-  // throughput scales with line width (nozzle) and layer height; the flow figures are for 0.4 / 0.2
-  const flow = MATERIALS[mat].flow * (lh / 0.2) * (NOZZLE.line / 0.42);
-  const secs = (printed * 1000 * copies) / flow + layers * 3 + 360;
+  const flow = MATERIALS[mat].flow[NOZZLE.nozzle] * Math.sqrt(lh / NOZZLE.layer);
+  const secs = 360 + layers * Math.max(MATERIALS[mat].min_layer, copies * (printed * 1000 / flow / layers + 3.6));
   const hm = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
   const meters = g / (MATERIALS[mat].density * Math.PI * 0.0875 * 0.0875 * 100); // 1.75 mm filament
   $('print-info').innerHTML = `<dt>${cur?.inside ? 'Overall size' : 'Size'}</dt><dd>${dims([x, y, z])}</dd>
@@ -1146,10 +1245,19 @@ function renderPrintInfo(meta) {
     <dt>Filament cost</dt><dd><b>$${cost.toFixed(2)}</b>${copies > 1 ? ` <span class="muted">($${(cost / copies).toFixed(2)} each)</span>` : ''}</dd>
     <dt>Share of a 1 kg spool</dt><dd>${(g / 10).toFixed(0)}%</dd>
     <dt>Est. print time</dt><dd><b>${hm(secs)}</b> <span class="muted">(${layers} layers)</span></dd>`;
+  showSliced();
   // design notes (e.g. "corners tightened") come as "warn"; a bed problem as "bad", or "warn" with
   // bed: true when it only fits turned another way
   $('checks').innerHTML = meta.checks.map(c => `<div class="${c.level} small">${c.level === 'bad' ? '⚠ ' : 'ⓘ '}${c.text}</div>`).join('')
     + (meta.checks.some(c => c.level === 'bad' || c.bed) ? '' : `<div class="ok small">Fits a ${dims(BED)} bed</div>`);
+  const tight = meta.checks.filter(c => c.level === 'bad' || c.bed);
+  if (tight.length && SETUP.assistant) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.textContent = 'Fix it';
+    b.title = 'Ask the assistant to make it fit your printer'; b.disabled = assistBusy;
+    b.onclick = () => askAssist(`Make it fit my printer, changing as little as you can. It's ${meta.size_mm.join(' x ')} mm now. ` +
+      tight.map(c => c.text).join('. '), 'Make it fit my printer');
+    $('checks').querySelector('.bad, .warn').appendChild(b);
+  }
 }
 
 // a design with its own infill (sent to the slicer too) sets the estimate's infill while it's open
@@ -1162,7 +1270,7 @@ function infillFor(d) {
 function leaveModel() { waiting = null; clearTimeout(buildTimer); pendingReframe = false; buildSeq++; if (pick) endPick(); showPart(-1); }
 // start: a starting point or saved settings from the gallery, {name, blurb, params, saved}
 async function openDesign(d, btn, start) {
-  leaveFrom(); closeGallery();
+  leaveFrom(); closeGallery(); leaveAssist();
   $('infill').value = infillFor(d);
   btn ??= document.querySelector(`button.item[data-id="${CSS.escape(d.id)}"]`);
   cur = d; selectItem(btn); fea = null; currentPreset = start?.saved ? start.name : ''; updateNozzleBadge(); renderProject();
@@ -1226,6 +1334,44 @@ async function loadRuns() {
   markActiveRun();
 }
 function markActiveRun() { document.querySelectorAll('.run').forEach(e => e.classList.toggle('active', e.dataset.file === activeRun)); }
+
+// ---------- the actual print time, from a slice in Bambu Studio ----------
+const sliced = {};       // results by the build and material they're for, so they go when either changes
+let slicing = false;
+const sliceKey = () => `${lastBuild?.key}|${$('pmat').value}`;
+function showSliced() {
+  if (slicing) return;
+  const r = sliced[sliceKey()], out = $('slice-status');
+  out.textContent = '';
+  if (!r) return;
+  if (r.error) { out.className = 'error small'; out.textContent = r.error; return; }
+  out.className = 'muted small';
+  const m = Math.round(r.seconds / 60), b = document.createElement('b');
+  b.textContent = `${m >= 60 ? `${Math.floor(m / 60)} h ` : ''}${m % 60} min · ${Math.round(r.grams)} g`;
+  b.style.color = 'var(--text)';
+  const notes = [r.plates > 1 ? ` over ${r.plates} plates` : '', +$('copies').value > 1 ? ' for one copy' : '',
+    `. Sliced with ${r.process}, ${r.filament}.`];
+  if (!r.material_found) notes.push(` There's no ${$('pmat').value} among the filaments selected in Bambu Studio, so this is for the one that is.`);
+  if (SETUP && r.nozzle !== SETUP.nozzle) notes.push(` Bambu Studio is set to a ${r.nozzle} mm nozzle, but Settings here says ${SETUP.nozzle} mm.`);
+  out.append('Actual time: ', b, notes.join(''));
+}
+$('slice').onclick = async () => {
+  if (!lastBuild || slicing) return;
+  // the build on screen, with the settings it was made from: they can change while it's slicing
+  const key = sliceKey(), body = { design: lastBuild.design, params: lastBuild.params, material: $('pmat').value };
+  slicing = true; $('slice').disabled = true;
+  $('slice-status').className = 'muted small'; $('slice-status').textContent = 'Slicing in Bambu Studio…';
+  try {
+    const { job } = await api('/api/slice', body);
+    for (;;) {
+      const j = await api(`/api/jobs/${job}`);
+      if (j.state === 'done') { sliced[key] = j.result; break; }
+      if (j.state === 'error') throw new Error(j.error);
+      await new Promise(r => setTimeout(r, 700));
+    }
+  } catch (e) { sliced[key] = { error: e.message }; }
+  slicing = false; $('slice').disabled = !!$('open').disabled; showSliced();
+};
 
 // ---------- open in slicer ----------
 $('open').onclick = async () => {
@@ -1301,7 +1447,7 @@ $('price').oninput = () => {
 $('copies').oninput = refreshPrint; $('extra').oninput = refreshPrint;
 $('layer').onchange = refreshPrint; $('infill').oninput = refreshPrint;
 
-// ---------- printer setup (saved by the server in setup.json) ----------
+// ---------- settings: printer, mode, packs, assistant (saved by the server in setup.json) ----------
 let SETUP = null, NOZZLES = {}, NOZZLE = { nozzle: 0.4, line: 0.42, layer: 0.2 };
 const PRINTERS = [   // build volumes, mm (X, Y, Z): check yours, and type it in if it's not here
   ['Bambu H2D / H2S', [340, 320, 325]], ['Bambu H2D (single nozzle)', [350, 320, 325]],
@@ -1312,6 +1458,7 @@ const PRINTERS = [   // build volumes, mm (X, Y, Z): check yours, and type it in
 ];
 function applySetup(info) {
   SETUP = info.setup; NOZZLES = info.nozzles; BED = SETUP.bed_mm;
+  renderAssist();
   showMode(SETUP.mode);
   NOZZLE = { nozzle: SETUP.nozzle, ...NOZZLES[String(SETUP.nozzle)] };
   $('setup-sum').textContent = `${SETUP.printer} · ${SETUP.nozzle} mm nozzle`;
@@ -1336,7 +1483,8 @@ $('nozzle-badge').onclick = () => openSetup();
 let welcome = false;
 function openSetup(first = false) {
   welcome = first;
-  $('setup-title').textContent = first ? 'Welcome! First, which printer do you have?' : 'Printer setup';
+  $('setup-title').textContent = first ? 'Welcome! First, which printer do you have?' : 'Settings';
+  $('su-ai').hidden = first; $('su-assistant').checked = SETUP.assistant;
   $('su-intro').hidden = !first; $('su-cancel').hidden = first;
   $('su-save').textContent = first ? 'Start' : 'Save';
   const sel = $('su-printer'), bedOf = n => PRINTERS.find(([m]) => m === n)?.[1].join();
@@ -1459,7 +1607,8 @@ $('setup').querySelector('form').onsubmit = async e => {
   const body = { printer: $('su-printer').value, nozzle: +$('su-nozzle').value,
                  bed_mm: [+$('su-x').value, +$('su-y').value, +$('su-z').value],
                  mode: document.querySelector('input[name=su-mode]:checked').value,
-                 packs: Object.fromEntries([...document.querySelectorAll('input[name=su-pack]')].map(i => [i.value, i.checked])) };
+                 packs: Object.fromEntries([...document.querySelectorAll('input[name=su-pack]')].map(i => [i.value, i.checked])),
+                 assistant: $('su-assistant').checked };
   try { await api('/api/setup', body); } catch (err) { $('su-error').textContent = err.message; return; }
   const first = welcome; welcome = false;
   $('setup').close();
@@ -1467,7 +1616,7 @@ $('setup').querySelector('form').onsubmit = async e => {
   renderList(null);                             // packs switched on or off change the list
   if (!$('gallery').hidden) renderGallery();
   if (first || !cur) startScreen();
-  toast(`Set up for ${body.printer}, ${body.nozzle} mm nozzle`, 2500);
+  toast(first ? `Set up for ${body.printer}, ${body.nozzle} mm nozzle` : 'Settings saved', 2500);
 };
 
 // ---------- Easy / Advanced (saved in setup.json, like the printer) ----------

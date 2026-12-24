@@ -41,7 +41,8 @@ checks. Bring your favorite model.
   stretch one side, cut, split, drill holes or add text.
 - **Sized for your printer.** Walls come out in whole lines of your nozzle and floors in whole layers, and
   anything too big for your bed is flagged.
-- **Straight to the slicer.** Open one model, or several at once as a single arranged project.
+- **Straight to the slicer.** Open one model, or several at once as a single arranged project. Or have Bambu Studio slice
+  it in the background, to see its actual print time without leaving the app.
 - **Built for AI to work in.** Designs are plain Python on shared building blocks, so an AI assistant can customize
   one, build a new one, and test it, with the same checks as everything else.
 - **Share what you make.** Bundle your designs, saved settings and models into a pack file for someone else to add.
@@ -82,10 +83,27 @@ To send models to a slicer, install [Bambu Studio](https://bambulab.com/en/downl
 The stress tests need `gmsh`, `scikit-fem` and `pyamg` (all in `requirements.txt`). Everything else works without
 them.
 
+## Describing a change
+
+Instead of finding the right setting, you can say what you want: *"make it fit a 90 mm jar, with drainage"*. The
+matching settings change, the model rebuilds, and a list shows what changed, with an **Undo**.
+
+It's off to start with. To use it:
+
+1. Install [Claude Code](https://claude.com/claude-code), then run `claude` once and sign in with your own account.
+2. Start Bespoke 3D.
+3. Switch on **Assistant** in **Settings**.
+
+Requests count towards your Claude plan's usage limits, the same as using Claude Code. If `ANTHROPIC_API_KEY` is set on
+your computer, Claude Code uses that instead, and bills it separately.
+
+What you type goes to Anthropic, with the open design's settings (including the text on its labels), under your Claude
+account's privacy settings. Bespoke 3D never sees your sign-in. Everything else in the app works without it.
+
 ## Packs
 
 Packs add designs, starting points and ready-made models alongside the built-in ones. Switch them on and off in
-**Printer setup**.
+**Settings**.
 
 - **Experimental** (`packs/experimental`): print-fit tests and early example models. Off to start with.
 - **Your things** (`packs/personal`): everything you save, your collections and the models you import, plus
@@ -93,7 +111,7 @@ Packs add designs, starting points and ready-made models alongside the built-in 
 
 ### Sharing packs
 
-In **Printer setup**, **Share your designs** saves a pack file (`.zip`) of the designs and models you choose,
+In **Settings**, **Share your designs** saves a pack file (`.zip`) of the designs and models you choose,
 along with their saved settings. **Add a pack from a file** shows what a pack file holds, then adds it, switched
 on. A pack you've added can be removed again from the same screen (it's moved to `packs/_removed`).
 
@@ -180,17 +198,18 @@ The project is set up so an assistant can do this well:
 - `serve.py`: the local server and its JSON API (it only answers this computer).
 - `bespoke3d/`: the engine, built on [CadQuery](https://github.com/CadQuery/cadquery) and
   [manifold3d](https://github.com/elalish/manifold).
-  - `__init__.py`: designs, settings and printer setup
+  - `__init__.py`: designs and settings
   - `modules.py`: the Container's switchable features
   - `imports.py`: importing and editing STL and 3MF files
   - `bambu.py`, `pieces.py`: slicer projects
   - `fea.py`: stress tests
   - `packs.py`: packs, and sharing them as files
+  - `assist.py`: the assistant, which turns a plain request into settings changes
 - `designs/`: the built-in designs, one Python file each (files starting with `_` are shared helpers and
   Container features).
 - `presets/`: the built-in starting points. One with a `blurb` and an `order` shows as a card in Easy mode's gallery.
 - `viewer/`: the interface, a single page using [three.js](https://threejs.org).
 
-Your printer setup is kept in `setup.json`, and built models in `viewer/cache/`; both are left out of git.
+Your settings are kept in `setup.json`, and built models in `viewer/cache/`; both are left out of git.
 
 [BOM.md](BOM.md) lists every library and program Bespoke 3D uses, with versions and licenses.

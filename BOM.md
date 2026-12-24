@@ -34,16 +34,17 @@ standard library.
 | three.js `STLLoader` | 0.170.0 | MIT | Loading the built model | the same package's `examples/jsm/` |
 
 The page loads these from the CDN each time, so the viewer needs an internet connection. Nothing else is fetched
-from outside your computer.
+from outside your computer, unless you switch on the assistant, which asks Claude through your own Claude Code.
 
 ## Programs it opens
 
-Bespoke 3D starts these as separate programs to slice a model; it doesn't include or link to them.
+Bespoke 3D starts these as separate programs, only if you have them; it doesn't include or link to them.
 
 | Program | License | Used for |
 | --- | --- | --- |
 | [Bambu Studio](https://bambulab.com/en/download/studio) | AGPL-3.0 | Opening models and arranged projects to slice |
 | [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) | AGPL-3.0 | The same, as an alternative |
+| [Claude Code](https://claude.com/claude-code) | Anthropic's terms | The assistant: asking Claude for settings changes, when it's switched on |
 
 ## Installed along with them
 
