@@ -42,7 +42,7 @@ Bespoke 3D starts these as separate programs, only if you have them; it doesn't 
 
 | Program | License | Used for |
 | --- | --- | --- |
-| [Bambu Studio](https://bambulab.com/en/download/studio) | AGPL-3.0 | Opening models and arranged projects to slice |
+| [Bambu Studio](https://bambulab.com/en/download/studio) | AGPL-3.0 | Opening models and arranged projects to slice, and slicing in the background for print times |
 | [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) | AGPL-3.0 | The same, as an alternative |
 | [Claude Code](https://claude.com/claude-code) | Anthropic's terms | The assistant: asking Claude for settings changes, when it's switched on |
 

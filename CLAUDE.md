@@ -11,7 +11,7 @@ Design and alter 3D-printable models to your exact measurements, then send them 
 ## Layout
 
 - `bespoke3d/` is the engine (CadQuery): `Param`/`design` in `__init__.py`, feature modules (`modules.py`),
-  STL/3MF import and editing (`imports.py`), slicer projects (`bambu.py`, `pieces.py`), stress tests (`fea.py`),
+  STL/3MF import and editing (`imports.py`), slicer projects and background slicing (`bambu.py`, `pieces.py`), stress tests (`fea.py`),
   packs (`packs.py`), the assistant (`assist.py`: plain requests to settings changes, off by default).
 - `tests/`: `python -m unittest` (no network). `python tests/assist_phrases.py` asks Claude for real, which uses the Claude plan.
 - `designs/` holds the core designs. The Container is one body (`_round_body.py`, `_bin_core.py`) plus `_mod_*.py`

@@ -188,7 +188,8 @@ The project is set up so an assistant can do this well:
   automatically; point other assistants to it. The existing designs are working examples to copy from.
 - **Changes show up straight away.** Designs reload on every request, so there's nothing to restart.
 - **It can check its own work.** The local API builds a design and returns its size and print checks
-  (`POST /api/build`), and runs a stress test under a load (`POST /api/fea`). The full list is at the top of
+  (`POST /api/build`), runs a stress test under a load (`POST /api/fea`), and slices it in Bambu Studio for its
+  print time (`POST /api/slice`). The full list is at the top of
   `serve.py`.
 - **New work stays separate.** A new design goes in a pack (your own `packs/personal`, or a new one), so it never
   touches the built-in designs until you decide it's ready.
@@ -201,7 +202,7 @@ The project is set up so an assistant can do this well:
   - `__init__.py`: designs and settings
   - `modules.py`: the Container's switchable features
   - `imports.py`: importing and editing STL and 3MF files
-  - `bambu.py`, `pieces.py`: slicer projects
+  - `bambu.py`, `pieces.py`: slicer projects, and slicing in Bambu Studio in the background for its print time
   - `fea.py`: stress tests
   - `packs.py`: packs, and sharing them as files
   - `assist.py`: the assistant, which turns a plain request into settings changes
@@ -209,6 +210,8 @@ The project is set up so an assistant can do this well:
   Container features).
 - `presets/`: the built-in starting points. One with a `blurb` and an `order` shows as a card in Easy mode's gallery.
 - `viewer/`: the interface, a single page using [three.js](https://threejs.org).
+- `tests/`: run them with `python -m unittest`, which needs no network. `python tests/assist_phrases.py` instead
+  sends sample requests to Claude for real, so it counts towards your Claude plan.
 
 Your settings are kept in `setup.json`, and built models in `viewer/cache/`; both are left out of git.
 
