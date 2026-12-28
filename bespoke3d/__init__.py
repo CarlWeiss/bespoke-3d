@@ -51,9 +51,10 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 # Bambu H2D (single nozzle 350x320x325) / H2S (340x320x340): use the overlap.
 BED_MM = (340, 320, 325)
 
-# ---- printer setup (viewer's "Printer setup" screen; saved in setup.json in the project) ----
+# ---- settings (the viewer's "Settings" screen: the printer, mode, packs, assistant; saved in setup.json) ----
 SETUP_FILE = ROOT / "setup.json"
-DEFAULT_SETUP = {"printer": "Bambu H2D / H2S", "bed_mm": list(BED_MM), "nozzle": 0.4, "mode": "easy", "packs": {}}
+DEFAULT_SETUP = {"printer": "Bambu H2D / H2S", "bed_mm": list(BED_MM), "nozzle": 0.4, "mode": "easy", "packs": {},
+                 "assistant": False}     # off until switched on: it sends what you type to Anthropic (assist.py)
 # "easy": start from examples and show only the everyday settings; "advanced": every setting, test and tool
 MODES = ("easy", "advanced")
 # Per nozzle: extrusion line width, standard layer height, and the bottom bevel that soaks up
@@ -75,6 +76,7 @@ def get_setup() -> dict:
         s["nozzle"] = DEFAULT_SETUP["nozzle"]
     if s["mode"] not in MODES:
         s["mode"] = DEFAULT_SETUP["mode"]
+    s["assistant"] = s["assistant"] is True
     if not isinstance(s["packs"], dict):
         s["packs"] = {}
     s["pack_list"] = [p.to_json(packs.is_on(p, s["packs"])) for p in packs.all_packs()]   # (for the viewer)
@@ -100,6 +102,8 @@ def save_setup(new: dict) -> dict:
         if new["mode"] not in MODES:
             raise ValueError(f"Mode must be one of {', '.join(MODES)}")
         s["mode"] = new["mode"]
+    if "assistant" in new:
+        s["assistant"] = new["assistant"] is True
     if isinstance(new.get("packs"), dict):      # {"pack name": on}; the personal pack is always on
         names = {p.name for p in packs.all_packs() if not p.always}
         s["packs"] = {**s["packs"], **{k: bool(v) for k, v in new["packs"].items() if k in names}}
@@ -170,13 +174,20 @@ def vase_slicer(bottom_mm: float) -> dict:
 
 # Rough FDM values. E in MPa; strengths in MPa along layers (xy) and across layers (z).
 # price_per_kg: default USD per 1 kg spool (editable in the viewer, which remembers your prices).
-# flow: rough *average* plastic throughput in mm^3/s over a whole print on a Bambu H2D at
-# standard settings (slower outer walls and accelerations included), for the time estimate.
+# For the time estimate, fitted to 76 Bambu Studio slices (five designs, H2D, its Standard profiles and Bambu's
+# Basic filaments; within about 10% on average, 35% at worst):
+#   flow: average plastic throughput in mm^3/s for each nozzle, at its standard layer height. It isn't in proportion
+#     to the nozzle: outer walls and bridges have speeds of their own, and the filament has a top flow.
+#   min_layer: seconds a layer takes at least (small layers are slowed down to cool).
 MATERIALS = {
-    "PLA":  {"E": 3500, "nu": 0.36, "xy": 50, "z": 20, "density": 1.24, "price_per_kg": 20.0, "flow": 14},
-    "PETG": {"E": 2100, "nu": 0.38, "xy": 45, "z": 28, "density": 1.27, "price_per_kg": 22.0, "flow": 9},
-    "ABS":  {"E": 2200, "nu": 0.35, "xy": 38, "z": 18, "density": 1.04, "price_per_kg": 22.0, "flow": 11},
-    "ASA":  {"E": 2300, "nu": 0.35, "xy": 42, "z": 20, "density": 1.07, "price_per_kg": 28.0, "flow": 11},
+    "PLA":  {"E": 3500, "nu": 0.36, "xy": 50, "z": 20, "density": 1.24, "price_per_kg": 20.0,
+             "flow": {0.2: 2.2, 0.4: 13.9, 0.6: 21.2, 0.8: 31.1}, "min_layer": 3},
+    "PETG": {"E": 2100, "nu": 0.38, "xy": 45, "z": 28, "density": 1.27, "price_per_kg": 22.0,
+             "flow": {0.2: 1.2, 0.4: 13.9, 0.6: 19.0, 0.8: 22.1}, "min_layer": 15},
+    "ABS":  {"E": 2200, "nu": 0.35, "xy": 38, "z": 18, "density": 1.04, "price_per_kg": 22.0,
+             "flow": {0.2: 2.1, 0.4: 13.1, 0.6: 18.4, 0.8: 22.7}, "min_layer": 13},
+    "ASA":  {"E": 2300, "nu": 0.35, "xy": 42, "z": 20, "density": 1.07, "price_per_kg": 28.0,
+             "flow": {0.2: 2.1, 0.4: 13.1, 0.6: 18.4, 0.8: 22.7}, "min_layer": 13},
 }
 # Stress-test mesh quality: about how many elements across the part's diagonal (see fea.py).
 QUALITY = {"coarse": 30, "normal": 45, "fine": 70}
@@ -222,6 +233,30 @@ class Param:
                 setattr(out, f, v(z))
         out._snap = callable(self.step)
         return out
+
+    def clean(self, v):
+        """v as a value this setting can take: within its limits, one of its choices. (Call it on a concrete() one.)"""
+        if self.kind == "number":
+            top = math.inf if self.max is None else self.max
+            v = min(top, max(self.min, float(v)))
+            if self._snap and self.step:
+                # whole lines / layers (e.g. a 2.1 mm wall saved for a 0.4 nozzle -> 1.86 on 0.6)
+                v = min(top, max(self.min, round(round(v / self.step) * self.step, 3)))
+        elif self.kind == "choice" and v not in (self.options or []):
+            v = self.default
+        elif self.kind == "toggle":
+            v = 1 if v and v != "0" else 0
+        elif self.kind == "text_list":
+            # rows of text fields (one entry per field in options), at most max rows
+            nf = len(self.options or [1])
+            rows = []
+            for r in (v if isinstance(v, list) else self.default)[:int(self.max)]:
+                r = r if isinstance(r, list) else [r]
+                rows.append([str(r[i])[:60] if i < len(r) else "" for i in range(nf)])
+            v = rows or self.default
+        elif self.kind == "text":
+            v = str(v)[:60]
+        return v
 
     def to_json(self):
         d = self.concrete().__dict__.copy()
@@ -285,33 +320,14 @@ class Design:
     def study(self) -> Study | None:
         return self.studies[0] if self.studies else None
 
-    def resolve(self, values: dict | None) -> SimpleNamespace:
+    def clean(self, values: dict | None) -> dict:
+        """Every setting's value, made one it can take (see Param.clean), before the design's own `adjust`."""
         values = values or {}
-        out = {}
         z = nozzle()
-        for p in (q.concrete(z) for q in self.params):
-            v = values.get(p.name, p.default)
-            if p.kind == "number":
-                top = math.inf if p.max is None else p.max
-                v = min(top, max(p.min, float(v)))
-                if p._snap and p.step:
-                    # whole lines / layers (e.g. a 2.1 mm wall saved for a 0.4 nozzle -> 1.86 on 0.6)
-                    v = min(top, max(p.min, round(round(v / p.step) * p.step, 3)))
-            elif p.kind == "choice" and v not in (p.options or []):
-                v = p.default
-            elif p.kind == "toggle":
-                v = 1 if v and v != "0" else 0
-            elif p.kind == "text_list":
-                # rows of text fields (one entry per field in p.options), at most p.max rows
-                nf = len(p.options or [1])
-                rows = []
-                for r in (v if isinstance(v, list) else p.default)[:int(p.max)]:
-                    r = r if isinstance(r, list) else [r]
-                    rows.append([str(r[i])[:60] if i < len(r) else "" for i in range(nf)])
-                v = rows or p.default
-            elif p.kind == "text":
-                v = str(v)[:60]
-            out[p.name] = v
+        return {p.name: p.clean(values.get(p.name, p.default)) for p in (q.concrete(z) for q in self.params)}
+
+    def resolve(self, values: dict | None) -> SimpleNamespace:
+        out = self.clean(values)
         ns = SimpleNamespace(**out)
         ns.notes = list(self.adjust(ns) or []) if self.adjust else []
         return ns

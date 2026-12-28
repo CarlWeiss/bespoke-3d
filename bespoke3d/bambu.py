@@ -70,10 +70,11 @@ def _flat(kind: str, name: str) -> dict:
     return out
 
 
-def arranged_project(src: Path, out: Path, extra: dict | None = None, timeout=60) -> Path:
+def arranged_project(src: Path, out: Path, extra: dict | None = None, timeout=60, sel: dict | None = None) -> Path:
     """Arrange the pieces of src (a 3MF) over as many plates as they need, as a Bambu Studio project.
-    `extra` settings are put on the objects themselves, so the presets stay as they are."""
-    sel = selected()
+    `extra` settings are put on the objects themselves, so the presets stay as they are.
+    `sel`: the presets to use (default: the ones selected in Bambu Studio)."""
+    sel = sel or selected()
     with zipfile.ZipFile(src) as z:       # pieces that print on a plate of their own (pieces.write_3mf)
         own = json.loads(z.read("Metadata/bespoke.json"))["own_plate"] if "Metadata/bespoke.json" in z.namelist() else []
     bed = {}
@@ -306,6 +307,64 @@ def _towers(files: dict, s: dict, area: list, reach: list) -> list:
                                              key=lambda p: (p[0] - want[0]) ** 2 + (p[1] - want[1]) ** 2)
         out.append((round(float(best[0]), 1), round(float(best[1]), 1)))
     return out
+
+
+def _with_material(sel: dict, material: str) -> tuple[dict, bool]:
+    """sel with a filament of this material ("PETG") first, as the one pieces print in unless they ask for another;
+    and whether there is one (if not, sel is as it was)."""
+    kinds = [str((_flat("filament", n).get("filament_type") or [""])[0]).upper() for n in sel["filaments"]]
+    i = next((i for i, k in enumerate(kinds) if k == material.upper()), None)
+    if i is None:
+        return sel, False
+    if i == 0:
+        return sel, True
+    first = lambda v: [v[i], *v[:i], *v[i + 1:]] if len(v) == len(kinds) else v
+    # (the flushing amounts go by the old order: left out, Bambu Studio uses its own)
+    return {**sel, "filaments": first(sel["filaments"]), "colors": first(sel["colors"]), "flush": []}, True
+
+
+def slice_model(src: Path, extra: dict | None = None, material: str = "", timeout=600) -> dict:
+    """Slice src (an STL or 3MF) with the presets selected in Bambu Studio now, without opening it, and return what it
+    says: {"seconds", "grams", "plates", "machine", "process", "filament", "nozzle", "material_found"}. `material`
+    picks which of the selected filaments to print in, if one is that material."""
+    sel, found = _with_material(selected(), material) if material else (selected(), True)
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        out = tmp / "sliced.3mf"
+        if src.suffix == ".3mf":       # as it opens in Bambu Studio: laid out over plates, with its own settings
+            cmd = [str(arranged_project(src, tmp / "project.3mf", extra, sel=sel))]
+        else:
+            files = {}
+            for kind, name, more in (("machine", sel["machine"], {}), ("process", sel["process"], extra or {}),
+                                     ("filament", sel["filaments"][0], {})):
+                files[kind] = tmp / f"{kind}.json"
+                files[kind].write_text(json.dumps({**_flat(kind, name), **more}), encoding="utf-8")
+            cmd = ["--load-settings", f"{files['machine']};{files['process']}", "--load-filaments", str(files["filament"]),
+                   *(["--curr-bed-type", sel["bed"]] if sel["bed"] else []), "--arrange", "1", "--ensure-on-bed", str(src)]
+        r = subprocess.run([str(EXE), "--slice", "0", "--export-3mf", str(out), *cmd], cwd=tmp, capture_output=True,
+                           text=True, errors="replace", timeout=timeout,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if r.returncode or not out.exists():
+            raise RuntimeError(f"Bambu Studio couldn't slice it: {_why(tmp, r)}")
+        with zipfile.ZipFile(out) as z:
+            info = z.read("Metadata/slice_info.config").decode()
+    plates = re.findall(r"<plate>.*?</plate>", info, re.S)
+    total = lambda key: sum(float(v) for p in plates for v in re.findall(rf'key="{key}" value="([\d.]+)"', p))
+    if not total("prediction"):
+        raise RuntimeError("Bambu Studio sliced it but gave no time")
+    nozzle = (_flat("machine", sel["machine"]).get("nozzle_diameter") or ["0"])[0]
+    return {"seconds": round(total("prediction")), "grams": round(total("weight"), 1), "plates": len(plates),
+            "machine": sel["machine"], "process": sel["process"], "filament": sel["filaments"][0],
+            "nozzle": float(nozzle), "material_found": found}
+
+
+def _why(folder: Path, r) -> str:
+    """What the command line says went wrong (it writes it to result.json)."""
+    try:
+        why = json.loads((folder / "result.json").read_text(encoding="utf-8")).get("error_string", "")
+    except (OSError, ValueError):
+        why = ""
+    return why or (r.stdout + r.stderr).strip()[-300:] or f"exit {r.returncode}"
 
 
 def _check(project: Path, src: Path) -> None:

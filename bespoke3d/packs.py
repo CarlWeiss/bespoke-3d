@@ -5,7 +5,7 @@ A pack is a folder in packs/ with a pack.json ({"title", "description", "default
   presets/   starting points (<design id>.json, as in the core presets/)
   imports/   ready-made models (an STL plus its .json), opened like an imported model
 
-Packs are switched on and off in Printer setup (setup.json "packs"); "default" says whether a new user has it on.
+Packs are switched on and off in Settings (setup.json "packs"); "default" says whether a new user has it on.
 The personal pack ("Your things") is always on, and it's where the app keeps what you make: saved designs,
 collections and imported models. It's left out of git, so your own things never go public by accident."""
 import io

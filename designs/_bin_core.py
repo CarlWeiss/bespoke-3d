@@ -20,7 +20,7 @@ BIN_HELP = {
     "height": "Outside height of the back and sides. Leave about 30 mm above it on the shelf to reach in.",
     "front": "Height of the front wall below the scoop. Lower is easier to reach into; it must leave room "
              "above the label holder to slide a label in (the build says if it's too low).",
-    "wall": "Side wall thickness, in whole lines of your nozzle (see Printer setup). Thicker is stiffer, "
+    "wall": "Side wall thickness, in whole lines of your nozzle (see Settings). Thicker is stiffer, "
             "heavier and slower to print.",
     "floor": "Bottom thickness, in whole layers of your nozzle's standard layer height.",
     "corner": "Rounding of the four vertical corners. Use the same value on every bin in a set so they match "

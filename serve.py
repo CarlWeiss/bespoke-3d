@@ -10,9 +10,12 @@ Static files from viewer/, plus a JSON API (127.0.0.1 only, and only for request
   GET  /api/jobs/<id>                     progress / result of a stress run
   GET  /api/runs?design=<id>              saved stress runs, newest first
   POST /api/open    {design, params, app}  open STL in a slicer
+  POST /api/slice   {design, params, material}  -> {job}: Bambu Studio's own print time, sliced in the background
   POST /api/open_project {items: [{design, params}], app}  several designs in one slicer project
-  GET  /api/setup                         printer setup (bed size, target nozzle, Easy/Advanced mode) from setup.json
-  POST /api/setup   {bed_mm?, nozzle?, printer?, mode?}   change it
+  GET  /api/setup                         settings (printer, target nozzle, Easy/Advanced mode, packs) from setup.json
+  POST /api/setup   {bed_mm?, nozzle?, printer?, mode?, packs?, assistant?}   change them
+  POST /api/assist  {design, params, text, units?, history?}   settings changes for a plain request, from Claude
+                                          (only when switched on; see bespoke3d/assist.py)
   GET  /api/gallery                       Easy mode's start screen: starting points, saved settings, other designs,
                                           collections
   GET  /api/collections                   collections: pieces sharing one style (packs/personal/presets/_collections.json)
@@ -52,9 +55,9 @@ import cadquery as cq
 from OCP.Bnd import Bnd_Box
 from OCP.BRepBndLib import BRepBndLib
 
-from bespoke3d.bambu import arranged_project
+from bespoke3d.bambu import arranged_project, slice_model
 from bespoke3d.pieces import Piece, write_3mf, write_stl
-from bespoke3d import imports, packs
+from bespoke3d import assist, imports, packs
 from bespoke3d.paths import inside
 from bespoke3d import CACHE_DIR, MATERIALS, NOZZLES, QUALITY, build_shape, get_setup, load_designs, save_setup, study_markers
 
@@ -75,6 +78,7 @@ PRESETS_LOCK = threading.Lock()
 # The gallery passes over this file: no design has this name.
 COLLECTIONS_FILE = MY_PRESETS / "_collections.json"
 BUILD_LOCK = threading.Lock()   # OCCT is not reliably thread-safe
+SLICE_LOCK = threading.Lock()   # one slice at a time: each uses every core
 JOBS: dict[str, dict] = {}
 
 
@@ -173,7 +177,7 @@ def build_import(d, params, key, stl, t0) -> dict:
 
 
 def with_checks(d, params, meta: dict) -> dict:
-    """Print checks, worked out on every request (not cached): the printer setup can change."""
+    """Print checks, worked out on every request (not cached): the printer can change."""
     checks = [{"level": "warn", "text": n} for n in d.resolve(params).notes]
     bed = get_setup()["bed_mm"]
     plate = " x ".join(f"{b:g}" for b in bed) + " mm"
@@ -231,6 +235,35 @@ def start_fea(body: dict) -> str:
         job["state"] = "done" if proc.returncode == 0 and job["result"] else "error"
         if job["state"] == "error" and not job["error"]:
             job["error"] = "Stress run failed (see server log)"
+
+    threading.Thread(target=worker, daemon=True).start()
+    return job_id
+
+
+def start_slice(body: dict) -> str:
+    """Slice a design in Bambu Studio, in the background, for its real print time (nothing opens)."""
+    design_id, params, material = body["design"], body.get("params", {}), body.get("material", "")
+    if material and material not in MATERIALS:
+        raise ValueError(f"Unknown material: choose one of {', '.join(MATERIALS)}")
+    if not SLICERS["bambu"].exists():
+        raise ValueError("This needs Bambu Studio, which wasn't found on this computer")
+    stl = (VIEWER / build(design_id, params)["stl"]).resolve()
+    extra = load_designs()[design_id].slicer_for(params)
+    src = stl.with_suffix(".3mf")          # what "Open in Bambu" sends
+    src = src if src.exists() else stl
+    job_id = uuid.uuid4().hex[:8]
+    job = JOBS[job_id] = {"id": job_id, "state": "running", "result": None, "error": None}
+
+    def worker():
+        try:
+            with SLICE_LOCK:
+                job["result"] = slice_model(src, extra, material)
+            job["state"] = "done"
+        except subprocess.TimeoutExpired:
+            job.update(state="error", error="Bambu Studio took too long to slice it")
+        except Exception as e:
+            traceback.print_exc()
+            job.update(state="error", error=str(e))
 
     threading.Thread(target=worker, daemon=True).start()
     return job_id
@@ -632,13 +665,26 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError("send JSON")
                 packs.remove(json.loads(self.rfile.read(length) or b"{}").get("name", ""))
                 return self._json(200, {"setup": get_setup()})
-            body = json.loads(self.rfile.read(length) or b"{}")
+            raw = self.rfile.read(length)
+            # the assistant costs money and sends settings out, and /api/setup switches it on: JSON only, which other
+            # websites can't post without asking (it needs a CORS preflight)
+            if url.path in ("/api/assist", "/api/setup") and self.headers.get("Content-Type") != "application/json":
+                raise ValueError("send JSON")
+            body = json.loads(raw or b"{}")
+            if url.path == "/api/assist":
+                try:
+                    return self._json(200, assist.ask(load_designs()[body["design"]], body.get("params", {}),
+                                                      body.get("text", ""), body.get("units", "mm"), body.get("history")))
+                except assist.AssistError as e:      # something for the user to act on, not a fault to log
+                    return self._json(400, {"error": str(e)})
             if url.path == "/api/build":
                 return self._json(200, build(body["design"], body.get("params", {})))
             if url.path == "/api/fea":
                 return self._json(200, {"job": start_fea(body)})
             if url.path == "/api/open":
                 return self._json(200, open_in_slicer(body))
+            if url.path == "/api/slice":
+                return self._json(200, {"job": start_slice(body)})
             if url.path == "/api/open_project":
                 return self._json(200, open_project(body))
             if url.path == "/api/presets":
