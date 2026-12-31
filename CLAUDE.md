@@ -20,7 +20,7 @@ Design and alter 3D-printable models to your exact measurements, then send them 
 - `viewer/index.html` is the whole interface (three.js, one ES module): Easy and Advanced modes, gallery,
   made-to-measure form, collections.
 - `packs/<name>/` adds designs, presets and ready-made models (`designs/`, `presets/`, `imports/`, `pack.json`).
-  Packs are switched on in Settings. `packs/experimental` ships, off by default.
+  Packs are switched on in Settings. `packs/experimental` and `packs/cable_organizers` ship, off by default.
   `packs/personal` ("Your things") is always on, holds everything the user saves or imports, and is git-ignored.
 - Packs are shared as .zip files (Settings: Share your designs / Add a pack from a file; `packs.export`,
   `packs.install`). An added pack is git-ignored (its own `.gitignore`) and removing it moves it to `packs/_removed`.

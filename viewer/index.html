@@ -826,7 +826,7 @@ async function renderPresets(d, host) {
     const it = list.find(x => x.name === sel.value); if (!it) return;
     // start from defaults so settings added to the design since saving get sensible values
     values = Object.fromEntries(d.params.map(p => [p.name, structuredClone(it.params[p.name] ?? p.default)]));
-    currentPreset = it.name; assistLog = []; renderParams(d); scheduleBuild(0, true); toast(`Loaded “${it.name}”`);
+    currentPreset = it.name; leaveAssist(); renderParams(d); scheduleBuild(0, true); toast(`Loaded “${it.name}”`);
   };
   if (curCollection) name.placeholder = `Name this piece of “${curCollection.name}”`;
   save.onclick = async () => {
@@ -1012,7 +1012,7 @@ function renderParams(d) {
     reset.textContent = startValues ? 'Start over' : 'Reset to defaults';
     if (startValues) reset.title = `Back to “${startValues.name}” as it was when you picked it`;
     reset.onclick = () => {
-      currentPreset = startValues?.saved ? startValues.name : ''; assistLog = [];
+      currentPreset = startValues?.saved ? startValues.name : ''; leaveAssist();
       values = startValues ? structuredClone(startValues.values) : Object.fromEntries(d.params.map(p => [p.name, structuredClone(p.default)]));
       renderParams(d); scheduleBuild(0);
     };

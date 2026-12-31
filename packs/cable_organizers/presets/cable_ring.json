@@ -1,0 +1,17 @@
+{
+  "Cable D-ring": {
+    "params": {"style": "Closed D"},
+    "blurb": "Telco D-ring for a wall, backboard or rack. Cables thread through and stay put.",
+    "order": 40
+  },
+  "Open cable D-ring": {
+    "params": {"style": "Open D"},
+    "blurb": "A D-ring with an opening, to drop cables in without unscrewing anything.",
+    "order": 41
+  },
+  "Cable J-hook": {
+    "params": {"style": "J-hook", "depth": 50, "corner": 20},
+    "blurb": "Open above: the quickest way to hang a run of cables along a wall.",
+    "order": 42
+  }
+}

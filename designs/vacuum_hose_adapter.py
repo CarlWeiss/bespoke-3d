@@ -201,9 +201,9 @@ MEASURE = (" Print the connector upright as shown and the collar flat side down,
 
 @design(
     title='Vacuum end (male)',
-    section='Vacuum hose',
-    description="Goes on the end of a plain ringed hose that connects to the shop vac: it pushes into the vacuum's "
-                "hose inlet like the hose's own cuff, and a screw-on collar locks the hose in. Starts at 2½\" (a RIDGID "
+    section='Vacuum connections',
+    description="Replacement end for a cut ringed hose, at the vacuum: it pushes into the shop vac's hose inlet like the "
+                "hose's own cuff did, and a screw-on collar locks the hose in. Starts at 2½\" (a RIDGID "
                 "shop vac, say); change the sizes for any other hose." + MEASURE,
     pieces=lambda p: _pieces(p, True),
     params=[
@@ -224,9 +224,9 @@ def vacuum_end(p):
 
 @design(
     title='Tool end (female)',
-    section='Vacuum hose',
-    description="Goes on the other end of the hose: wands and accessories push into it, and a screw-on collar "
-                "locks the hose in. Starts at 2½\"; change the sizes for any other hose." + MEASURE,
+    section='Vacuum connections',
+    description="Replacement end for a cut ringed hose, at the tools: wands and accessories push into it, and a "
+                "screw-on collar locks the hose in. Starts at 2½\"; change the sizes for any other hose." + MEASURE,
     pieces=lambda p: _pieces(p, False),
     params=[
         # tested: a straight 59.3 mm bore (printed with a 0.6 nozzle in PLA) takes the wand (56 mm at its tip,

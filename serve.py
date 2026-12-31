@@ -666,9 +666,10 @@ class Handler(SimpleHTTPRequestHandler):
                 packs.remove(json.loads(self.rfile.read(length) or b"{}").get("name", ""))
                 return self._json(200, {"setup": get_setup()})
             raw = self.rfile.read(length)
-            # the assistant costs money and sends settings out, and /api/setup switches it on: JSON only, which other
+            # the assistant costs money and sends settings out, /api/setup switches it on and /api/slice ties up the
+            # machine: JSON only, which other
             # websites can't post without asking (it needs a CORS preflight)
-            if url.path in ("/api/assist", "/api/setup") and self.headers.get("Content-Type") != "application/json":
+            if url.path in ("/api/assist", "/api/setup", "/api/slice") and self.headers.get("Content-Type") != "application/json":
                 raise ValueError("send JSON")
             body = json.loads(raw or b"{}")
             if url.path == "/api/assist":

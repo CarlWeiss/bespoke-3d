@@ -24,7 +24,7 @@ from types import SimpleNamespace
 from . import get_setup, nozzle
 from .modules import need_met
 
-MODEL = "claude-opus-5-6"
+MODEL = "claude-opus-5-5"
 EFFORT = "medium"
 TIMEOUT = 90            # seconds for one answer
 MAX_TEXT = 2000         # characters in a request
@@ -92,7 +92,8 @@ def sizes(d) -> list:
     if "rows" in d.inside:
         return [tuple(r) for r in d.inside["rows"]]
     ps = {p.name: p.concrete() for p in d.params}
-    return [(f"Inside {ps[n].label.lower()}", ps[n].needs, {n: 1, **t}) for n, t in d.inside.items()]
+    return [(f"Inside {ps[n].label.lower()}", ps[n].needs, {n: 1, **t}) for n, t in d.inside.items()
+            if n != "after"]
 
 
 def describe(d) -> str:
@@ -249,12 +250,14 @@ def _command() -> str:
 
 
 def _env() -> dict:
-    """The environment for claude. Started from inside a Claude Code session, that session's own settings are left out."""
-    if "CLAUDECODE" not in os.environ:
-        return dict(os.environ)
+    """The environment for claude. An API key, token or other server is always left out, so requests go through the
+    user's own sign-in and count towards their Claude plan. Started from inside a Claude Code session, that session's
+    own settings are left out too."""
+    drop = {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"}
     keep = {"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_GIT_BASH_PATH"}
-    return {k: v for k, v in os.environ.items()
-            if k.upper() in keep or not (k.upper().startswith("CLAUDE") or k.upper() == "ANTHROPIC_BASE_URL")}
+    inside = "CLAUDECODE" in os.environ
+    return {k: v for k, v in os.environ.items() if k.upper() not in drop
+            and (not inside or k.upper() in keep or not k.upper().startswith("CLAUDE"))}
 
 
 def _claude(system: str, messages: list) -> dict:

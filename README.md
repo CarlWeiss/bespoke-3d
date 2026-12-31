@@ -58,7 +58,7 @@ checks. Bring your favorite model.
 | Cabinet riser | A raised shelf for cups and dishes that doubles the space in a cabinet; prints without supports |
 | Tiered can riser | A stepped riser so back-row cans stay visible |
 | Wall spice shelf | A screw-mounted shelf for inside a pantry door or on a wall |
-| Vacuum hose adapter | Connectors for a plain ringed hose of any size: a vacuum end and a tool end, with a locking collar. Ready-made 2½" profiles |
+| Vacuum connections | Replacement ends for a cut ringed hose of any size: one plugs into the vacuum, one takes the tools, and a screw-on collar locks the hose in. Ready-made 2½" profiles |
 | Wall hook | A screw-mounted coat hook |
 | Wine glass rail | An under-cabinet rail that holds stemware |
 
@@ -106,6 +106,8 @@ Packs add designs, starting points and ready-made models alongside the built-in 
 **Settings**.
 
 - **Experimental** (`packs/experimental`): print-fit tests and early example models. Off to start with.
+- **Cable organizers** (`packs/cable_organizers`): a cable ring (a telco D-ring, closed or open, or a J-hook) and a
+  fiber slack box with an optional SC / duplex LC coupler. Off to start with.
 - **Your things** (`packs/personal`): everything you save, your collections and the models you import, plus
   any designs of your own. It's always on, and git leaves it out, so your things stay on your computer.
 

@@ -312,7 +312,12 @@ def _towers(files: dict, s: dict, area: list, reach: list) -> list:
 def _with_material(sel: dict, material: str) -> tuple[dict, bool]:
     """sel with a filament of this material ("PETG") first, as the one pieces print in unless they ask for another;
     and whether there is one (if not, sel is as it was)."""
-    kinds = [str((_flat("filament", n).get("filament_type") or [""])[0]).upper() for n in sel["filaments"]]
+    def kind(n):
+        try:
+            return str((_flat("filament", n).get("filament_type") or [""])[0]).upper()
+        except FileNotFoundError:            # a preset that was deleted or renamed: its material is unknown
+            return ""
+    kinds = [kind(n) for n in sel["filaments"]]
     i = next((i for i, k in enumerate(kinds) if k == material.upper()), None)
     if i is None:
         return sel, False

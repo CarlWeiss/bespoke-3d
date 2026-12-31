@@ -1,0 +1,17 @@
+{
+  "Fiber slack box": {
+    "params": {"exit": "Plain cable exit"},
+    "blurb": "Coils up 5 m of spare fiber on the wall without bending it too tightly. The lid locks on with spring clips.",
+    "order": 43
+  },
+  "Fiber slack box with coupler": {
+    "params": {"exit": "Coupler"},
+    "blurb": "The same box, with an opening for an SC or duplex LC coupler to plug a patch cord into.",
+    "order": 44
+  },
+  "Slack box for 3M / Corning clear drop cable": {
+    "params": {"exit": "Plain cable exit", "cable": 4, "bend": 50, "slack": 5},
+    "blurb": "For the flat 2.5 x 4 mm black drop cable, coiled at its 50 mm bend radius. Set how much you have to store.",
+    "order": 45
+  }
+}
