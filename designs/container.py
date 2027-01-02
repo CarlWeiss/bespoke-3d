@@ -3,12 +3,12 @@
 It's a body plus modules. The body is Round (a cup, straight or tapered, from _round_body) or Rectangular (a bin
 with rounded corners and an optional stacking foot, from _bin_core). The modules are the designs/_mod_*.py files,
 each an on/off feature with its own settings: grooves, windows, front scoop, pull handle, label holder, drip
-saucer, self-watering insert, fuzzy skin, vase mode. A new feature is a new _mod_ file (see bespoke3d/modules.py); it shows up
+saucer, self-watering insert, cap, fuzzy skin, vase mode. A new feature is a new _mod_ file (see bespoke3d/modules.py); it shows up
 here by itself.
 
 The build: the body, then each module that's on, in order. Before any of them runs, each says which parts of the
 front wall it needs left plain (ctx.keep_out), so the grooves can stop short of the pull and label holder. A
-module can also add pieces printed on their own (ctx.pieces: the saucer, the insert)."""
+module can also add pieces printed on their own (ctx.pieces: the saucer, the insert, the cap)."""
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -134,12 +134,13 @@ MESH = lambda p: max(3.6, 2.5 * p.wall)
 @design(
     title="Container",
     pieces=lambda p: pieces(p),
+    tested=lambda p: _parts(p)[0][1],        # without its saucer, insert or cap
     adjust=adjust,
     slicer=slicer,
     inside={"after": "wall", "rows": rows()},
     description="Cups, pots and bins from one design: pick a round or rectangular body, then switch on what it "
-                "needs: grooves, windows, a front scoop and grip, a pull handle, a label holder, a drip saucer or a "
-                "self-watering insert. Saved settings hold the pen holder, plant pots and pantry bins. Everything "
+                "needs: grooves, windows, a front scoop and grip, a pull handle, a label holder, a drip saucer, a "
+                "self-watering insert or a cap. Saved settings hold the pen holder, plant pots and pantry bins. Everything "
                 "prints without supports.",
     params=PARAMS,
     studies=[
@@ -173,7 +174,7 @@ def container(p):
 
 
 def pieces(p):
-    """The pot, saucer and insert as separate pieces (None: it's all one piece, sent to the slicer as shown)."""
+    """The body, saucer, insert and cap as separate pieces (None: it's all one piece, sent to the slicer as shown)."""
     parts = _parts(p)
     if len(parts) == 1 and parts[0][3] is None:
         return None
@@ -213,11 +214,15 @@ def _make_parts(p):
     view = ctx.body if ctx.view is None else ctx.view
     if p.shape == RECT:
         body = ctx.body if isinstance(ctx.body, cq.Workplane) else cq.Workplane("XY").add(ctx.body)
-        return [("Model", mark_palms(body, p), (0, 0, 0), None)]
+        view = mark_palms(body, p)
+        if not ctx.pieces:
+            return [("Model", view, (0, 0, 0), None)]
+        view = ctx.body = view.val()
     if not ctx.pieces:
         return [("Model", premeshed(view), (0, 0, 0), None if view is ctx.body else premeshed(ctx.body))]
     # in the view: the pieces where they go together. To print: side by side along x, 10 mm apart
-    parts = [("Pot", view, (0, 0, ctx.lift), (0, 0, ctx.up), ctx.body)] + ctx.pieces
+    name = "Bin" if p.shape == RECT else "Pot" if p.saucer or p.selfwater else "Cup"
+    parts = [(name, view, (0, 0, ctx.lift), (0, 0, ctx.up), ctx.body)] + ctx.pieces
     out, x = [], 0.0
     for name, shape, at, explode, flat in parts:
         shape = premeshed(shape)

@@ -1,9 +1,10 @@
 """Fiber slack box: a shallow wall box that coils up spare fiber round two half-round guides.
 
 The box is drawn as it prints and as it hangs: its back on the bed (z = 0), Y up the wall. The cable comes and
-goes along the bottom edge or up the right side, in a straight line to or from the coil, through knockouts. The lid goes on
-either way round, so its text can be upright with the box either way up."""
+goes along the bottom edge or up the right side (or, with a coupler, any side), in a straight line to or from the coil,
+through knockouts. The lid goes on either way round, so its text can be upright with the box either way up."""
 import math
+from types import SimpleNamespace
 
 import cadquery as cq
 
@@ -12,7 +13,7 @@ from bespoke3d import Load, Param, Study, design, faces_in_box, layers, lines, n
 from bespoke3d.pieces import Piece
 
 PLAIN, COUPLER = EXITS = ["Plain cable exit", "Coupler"]
-BOTH, BOX, LID, TEST = PARTS = ["Box and lid", "Box", "Lid", "Coupler test"]
+BOTH, BOX, LID, TEST, KNOCK_TEST = PARTS = ["Box and lid", "Box", "Lid", "Coupler test", "Knockout test"]
 TWO_COLORS, ENGRAVED = LETTERING = ["Two colors, flush", "Engraved, one color"]
 CUSTOM = "Custom spot"
 # where the text goes: how far across and how far up the lid, as fractions of the room there is
@@ -31,10 +32,17 @@ CLIP_POST = 4         # length of the posts that hold a spring's ends
 CLIP_STRAIN = 0.015   # how far a spring's surface may stretch as it snaps in
 BEAM = 2.5            # how far the brace over the coupler stands out from the wall
 TIE = 5               # height of the blocks the cable is tied down to
+TIE_HOLE, TIE_GAP = 4.5, 2.2      # the U-shaped hole for a cable tie: its width (for ties up to 3.6 mm) and height
+TIE_DEEP = 3.5        # and how far the middle of it dips under the cable
 SLOT = 8              # how far a mounting screw can move along its slot
 # A flanged SC simplex coupler; a duplex LC one has the same footprint. Datasheets give a 13-13.3 x 9.5-9.6 mm
 # opening, 2.4 mm screw holes 18 mm apart and a panel of at most 1.7 mm (TE, L-com, AFL).
 PANEL, SCREWS, SCREW_HOLE, FLANGE = 1.7, 18, 2.4, 26
+# where the coupler can go: in line with one of the coil's four sides, at either end of it, as its plug needs a long
+# straight run. (wall, which end of that wall: -1 for its left or lower one)
+PLACES = {"Bottom, right": ("bottom", 1), "Bottom, left": ("bottom", -1), "Right side, lower": ("right", -1),
+          "Right side, upper": ("right", 1), "Top, right": ("top", 1), "Top, left": ("top", -1),
+          "Left side, upper": ("left", 1), "Left side, lower": ("left", -1)}
 
 
 def size(p):
@@ -49,17 +57,25 @@ def size(p):
         band = max(turns * p.cables * d * d / (FILL * room), 2.5 * d, 6)
     out = r + band
     slot = d + 0.5
-    side = max(6, slot / 2 + 4)
-    below = 10
+    side, below, above = max(6, slot / 2 + 4), 10, 4        # from the coil to the walls
+    wall, end = PLACES[p.coupler_at]
     if p.exit == COUPLER:
-        side = max(side, FLANGE / 2 + CORNER - p.wall)      # the flange sits flat on the outside
-        below = max(below, p.plug - out)                    # straight room for the plug and its boot
+        along = FLANGE / 2 + CORNER - p.wall                # to the corner: the flange sits flat on the outside
+        ahead = p.plug + 10 - out                           # straight room for the plug, its boot and the tie-down
+        across = wall in ("left", "right")
+        side = max(side, ahead if across else along)
+        if (end < 0) if across else wall == "bottom":
+            below = max(below, along if across else ahead)
+        else:
+            above = max(above, along if across else ahead)
     s.update(loop=loop, turns=turns, band=band, out=out, slot=slot, x=p.straight / 2 + out,
-             half=p.straight / 2 + out + side, top=out + 4, bottom=-(out + below))
+             half=p.straight / 2 + out + side, top=out + above, bottom=-(out + below))
     s["W"], s["H"] = 2 * (s["half"] + p.wall), s["top"] - s["bottom"] + 2 * p.wall
     s["rim"] = p.floor + p.inside
     s["mid"] = (s["top"] + s["bottom"]) / 2
     s["tabs"] = s["rim"] - LIP - 0.5
+    # the coupler's braces stay under the lid's lip, or under its clips where they're on the same wall
+    s["brace"] = s["rim"] - brace_room(p)
     s["clip"] = clip_size(p, s)
     s["panel"] = min(p.wall, math.floor(PANEL / nozzle().line + 1e-6) * nozzle().line)
     s["coupler_z"] = p.floor + 2 + 7                        # the flange clears the wall behind
@@ -67,12 +83,56 @@ def size(p):
     return s
 
 
+def brace_room(p):
+    return 0.5 + (CLIP_DEEP if p.clips and PLACES[p.coupler_at][0] in ("left", "right") else LIP)
+
+
+def corner(p):
+    """The box's corner the coupler is by, as (-1 or 1, -1 or 1)."""
+    wall, end = PLACES[p.coupler_at]
+    return {"bottom": (end, -1), "top": (end, 1), "right": (1, end), "left": (-1, end)}[wall]
+
+
+def place(p, s, q):
+    """Something drawn for a coupler at the origin, in a wall along X with the outside toward -Y and the box's nearest
+    corner toward +X, moved to where the coupler goes. Also takes a point or a direction (x, y, z)."""
+    wall, end = PLACES[p.coupler_at]
+    turn, flip, x, y = {"bottom": (0, end < 0, end * s["x"], s["bottom"]), "right": (90, end < 0, s["half"], end * s["out"]),
+                        "top": (180, end > 0, end * s["x"], s["top"]), "left": (270, end > 0, -s["half"], end * s["out"])}[wall]
+    if isinstance(q, tuple):
+        c, k = round(math.cos(math.radians(turn))), round(math.sin(math.radians(turn)))
+        a, b = -q[0] if flip else q[0], q[1]
+        return c * a - k * b + x, k * a + c * b + y, q[2]
+    return (q.mirror("YZ") if flip else q).rotate((0, 0, 0), (0, 0, 1), turn).translate((x, y, 0))
+
+
+def by_origin(p, s):
+    """The sizes the coupler's parts are drawn with, before `place`."""
+    wall, end = PLACES[p.coupler_at]
+    gap = s["half"] - s["x"] if wall in ("top", "bottom") else (s["top"] if end > 0 else -s["bottom"]) - s["out"]
+    return {**s, "x": 0, "bottom": 0, "half": gap}
+
+
+def places(p):
+    """For the viewer: the spots the coupler can be put at by clicking."""
+    if p.part not in (BOTH, BOX):
+        return None
+    out = []
+    for name in PLACES:
+        q = SimpleNamespace(**{**vars(p), "coupler_at": name})
+        s = {**size(p), "coupler_z": p.floor + 9}
+        a, b = place(q, s, (0, -p.wall, s["coupler_z"])), place(q, s, (0, -p.wall - 1, s["coupler_z"]))
+        out.append({"label": name, "at": [round(v, 2) for v in a], "normal": [round(v - u) for u, v in zip(a, b)],
+                    "set": {"exit": COUPLER, "coupler_at": name}, "on": p.exit == COUPLER and p.coupler_at == name})
+    return {"what": "coupler", "spots": out, "remove": {"exit": PLAIN}}
+
+
 def clip_size(p, s):
     """The lid's locking clips. Each is a spring lying along the side wall, held at both ends by posts, with a hook in
     the middle that snaps into a window in the wall. It bends along the layers, not across them, so it doesn't split.
     Two a side where there's room, or one."""
     t = max(2, round(1.3 / nozzle().line)) * nozzle().line
-    inset = 13 if p.exit == COUPLER else 4                  # clear of the coupler's braces; the same at both ends, so
+    inset = 13 if p.exit == COUPLER and PLACES[p.coupler_at][0] in ("top", "bottom") else 4                  # clear of the coupler's braces; the same at both ends, so
     low, high = s["bottom"] + inset, s["top"] - inset       # the lid goes on either way round
     room = high - low
     arm = math.sqrt(3 * t * 1.2 / CLIP_STRAIN)              # each side of the hook, for it to move 1.2 mm
@@ -104,13 +164,63 @@ def screw_spots(p):
 
 
 def ways_in(p, s):
-    """(on the right side?, how far along: x or y) of each knockout. Two along the bottom and two up the right side, less
-    those in the coupler's corner. A cable through the side passes under the lid's clips, so a shallow box has none."""
-    ways = [(False, -s["x"])] + ([(False, s["x"])] if p.exit == PLAIN else [])
+    """(wall, how far along it: x or y) of each knockout: two along the bottom and two up the right side. A box with a
+    coupler has them on all four walls, less the two in the coupler's corner. A cable through the side passes under the
+    lid's clips, so a shallow box has none there."""
+    ways = [(wall, x) for wall in ("bottom", "top") for x in (-s["x"], s["x"])]
     if p.inside >= side_needs(p, s):
-        ways += [(True, -s["out"])] if p.exit == PLAIN else []
-        ways.append((True, s["top"] + p.wall - CORNER - s["slot"] / 2 - 0.8))       # clear of the rounded corner
-    return ways
+        up = min(s["out"], s["top"] + p.wall - CORNER - s["slot"] / 2 - 0.8,          # clear of the rounded corner,
+                 s["top"] - tie_reach(s) - TIE_GAP / 2 - 0.4)                            # with room for a tie by the wall
+        ways += [(wall, y) for wall in ("right", "left") for y in (-s["out"], up)]
+    if p.exit == PLAIN:
+        return [(wall, at) for wall, at in ways if wall in ("bottom", "right")]
+    return [(wall, at) for wall, at in ways if way_corner(wall, at) != corner(p)]
+
+
+def way_corner(wall, at):
+    """The box's corner a knockout is by, as `corner`."""
+    end = 1 if at > 0 else -1
+    return {"bottom": (end, -1), "top": (end, 1), "right": (1, end), "left": (-1, end)}[wall]
+
+
+def way_name(wall, at):
+    if wall in ("bottom", "top"):
+        return f"{wall} {'right' if at > 0 else 'left'}"
+    return f"{'upper' if at > 0 else 'lower'} {wall} side"
+
+
+def feeds(p, s):
+    """Names of the knockouts to bring the cable in by for the coupler: those that go round the coil the same way."""
+    wall, end = PLACES[p.coupler_at]
+    clockwise = (end > 0) == (wall in ("bottom", "right"))
+    return [way_name(wall, at) for wall, at in ways_in(p, s) if ((at < 0) == (wall in ("bottom", "right"))) == clockwise]
+
+
+def tie_reach(s):
+    """From the cable to the middle of each end of the hole for its tie."""
+    return max(4, s["slot"] / 2 + 1.9)
+
+
+def tie_spots(p, s):
+    """(wall, how far along, how far in from the wall) of the block to tie each cable down to. The two in a corner are kept
+    apart, so their holes don't meet; one with no room beside the coil is left out."""
+    spots, holes = [], []
+    long, wide = tie_reach(s) + TIE_GAP / 2, TIE_HOLE / 2           # half the hole's size, across the cable and along it
+    for wall, at in ways_in(p, s):
+        up = wall in ("bottom", "top")
+        face = abs(s[wall]) if up else s["half"]
+        for deep in range(6, 60):
+            along, off = abs(at) - tie_reach(s) - 2.2, face - deep - 4          # the block's corner nearest the coil
+            a, b = (along, off) if up else (off, along)
+            if off < 0 or math.hypot(max(a - p.straight / 2, 0), max(b, 0)) < s["out"]:
+                break
+            q = (face - deep) * (1 if wall in ("top", "right") else -1)
+            hole = (at, q, long, wide) if up else (q, at, wide, long)
+            if all(abs(hole[0] - h[0]) >= hole[2] + h[2] + 1.2 or abs(hole[1] - h[1]) >= hole[3] + h[3] + 1.2 for h in holes):
+                spots.append((wall, at, deep))
+                holes.append(hole)
+                break
+    return spots
 
 
 def side_needs(p, s):
@@ -119,8 +229,11 @@ def side_needs(p, s):
 
 def adjust(p):
     notes = []
+    if p.part == KNOCK_TEST:
+        return ["Knockouts " + ", ".join(f"{k:g}" for k in knock_sizes()) + " mm thick, as marked. Cut each one out, then set "
+                "Knockout thickness (Advanced) to the one you like"]
     if p.exit == COUPLER:
-        need = math.ceil(9 + p.open_h / 2 + 1.5 + BEAM + 1 + 0.5 + LIP)
+        need = math.ceil(9 + p.open_h / 2 + 1.5 + BEAM + 1 + brace_room(p))
         if p.inside < need:
             p.inside = need
             notes.append(f"Inside height raised to {need} mm to fit the coupler")
@@ -135,6 +248,15 @@ def adjust(p):
                      f"outer ends of their slots, which run in by {spots[1][2]:.0f} mm")
     elif not spots[-1][0]:
         notes.append("No room for the sideways pair of screws inside guides this small")
+    if p.exit == COUPLER:
+        *some, last = feeds(p, s)
+        by = f"{', '.join(some)} or {last}" if some else last
+        notes.append(f"Bring the cable in by the {by} knockout, to go round the coil the right way "
+                     "for the coupler")
+    tied = {(wall, at) for wall, at, _ in tie_spots(p, s)}
+    loose = [way_name(wall, at) for wall, at in ways_in(p, s) if (wall, at) not in tied]
+    if loose:
+        notes.append(f"No room in a box this small to tie the cable down at: {', '.join(loose)}")
     if p.inside < side_needs(p, s):
         notes.append(f"No knockouts up the side: they need an inside height of {math.ceil(side_needs(p, s))} mm")
     notes.append(f"Box: {s['W']:.0f} x {s['H']:.0f} x {s['rim'] + p.lid:.0f} mm with its lid")
@@ -147,7 +269,9 @@ def coupler_wall(shape, p):
     if p.exit != COUPLER or p.part not in (BOX, TEST):
         raise ValueError("This test needs Exit set to Coupler, and Part set to Box or Coupler test")
     s = size(p)
-    x, y = (0, 0) if p.part == TEST else (s["x"], s["bottom"])
+    if p.part == BOX and PLACES[p.coupler_at][0] != "bottom":
+        raise ValueError("Set Part to Coupler test for this: the wall is the same wherever the coupler goes")
+    x, y = (0, 0) if p.part == TEST else place(p, s, (0, 0, 0))[:2]
     y -= p.wall - s["panel"]
     return faces_in_box((x - 6, y - 0.1, p.floor), (x + 6, y + 0.1, s["rim"]), normal=(0, 1, 0))(shape)
 
@@ -156,15 +280,17 @@ def coupler_wall(shape, p):
     title="Fiber slack box",
     description="Wall box that stores spare fiber (or any thin cable) in loose coils, never tighter than the bend "
                 "radius you set. It sizes itself from the cable and how much you have. The cable ties down inside. "
-                "Thin knockouts along the bottom and up the right side let it in and out: tear out the ones you need with "
-                "pliers. It can also end at an SC / duplex LC coupler. Two screws in slots, up and down or side to side to suit "
+                "Thin knockouts along the bottom and up the right side let it in and out: cut out the ones you need with "
+                "a utility knife. It can also end at an SC / duplex LC coupler, with knockouts on all four sides. Two screws in slots, up and down or side to side to suit "
                 "the stud. The lid goes on either way round, to keep its text upright, and locks on "
                 "with spring clips: to open it, press each one in through its window in the side. "
                 "No supports needed. Indoor use: it isn't sealed.",
     adjust=adjust,
+    spots=places,
     pieces=lambda p: pieces(p),
-    # or the slicer goes over each knockout twice, and it comes out nearly double its thickness
-    slicer=lambda p: {"detect_thin_wall": "1"} if p.knock and p.part in (BOTH, BOX) else {},
+    # Classic walls print a one-line knockout as a line of its own that only touches the wall at each end, which leaves a
+    # gap. Arachne bends the wall's own line in to meet it.
+    slicer=lambda p: {"wall_generator": "arachne"} if p.part == KNOCK_TEST or p.knock and p.part in (BOTH, BOX) else {},
     study=Study(
         name="Tug on the patch cord", fixed=["<Z"], loads=[Load("Coupler pulled outward", coupler_wall, (0, -1, 0))],
         default_kg=5,
@@ -174,9 +300,14 @@ def coupler_wall(shape, p):
     params=[
         Param("exit", "Exit", PLAIN, kind="choice", options=EXITS, unit="", easy=True,
               help="Coupler: an opening for a flanged SC simplex or duplex LC coupler (they're the same size), held by "
-                   "its clip or two M2 screws. The cable's own plug goes in from inside the box."),
+                   "its clip or two M2 screws. The cable's own plug goes in from inside the box, with a "
+                   "tie-down just before it."),
+        Param("coupler_at", "Coupler position", "Bottom, right", kind="choice", options=list(PLACES), unit="",
+              needs=f"exit={COUPLER}", easy=True,
+              help="Or press Move coupler by the model, and click where it goes. As you look at the box on the wall."),
         Param("part", "Part to show and print", BOTH, kind="choice", options=PARTS, unit="", easy=True,
-              help="Coupler test: just the bit of wall round the coupler, to check yours fits before printing the box."),
+              help="Coupler test: just the bit of wall round the coupler, to check yours fits before printing the box. "
+                   "Knockout test: a short piece of wall with knockouts of each thickness, to try cutting out."),
         Param("slack", "Slack to store", 5, 1, 30, 0.5, "m", easy=True, help="The length of each cable."),
         Param("cable", "Cable diameter", 2, 0.9, 6, 0.1, easy=True, help="Patch cord is usually 2 or 3 mm."),
         Param("cables", "Cables", 1, 1, 4, 1, "", easy=True, help="2 for a duplex cord that's two cords side by side."),
@@ -209,18 +340,18 @@ def coupler_wall(shape, p):
         Param("clips", "Locking clips on the lid", 1, kind="toggle", unit="",
               help="Off: the lid holds only by its low ridges, and lifts off easily. The box and its lid have to match."),
         Param("knock", lambda z: f"Knockout thickness ({z.line:g} per line)", lines(lambda z: max(1, round(0.42 / z.line))), 0,
-              lines(lambda z: max(1, round(0.9 / z.line))), lambda z: z.line, advanced=True,
-              help="Thinner tears out more easily. 0 leaves every entry open."),
+              lines(lambda z: max(1, round(1.26 / z.line))), lambda z: z.line, advanced=True,
+              help="Cut out the ones you need with a utility knife. Thinner cuts more easily. 0 leaves every entry open."),
         Param("straight", "Straight between the guides", 30, 20, 100, 1, advanced=True,
               help="Longer loops, so fewer of them, in a wider box."),
         Param("plug", "Straight room for the plug", 65, 45, 100, 1, needs=f"exit={COUPLER}", advanced=True,
-              help="From the coupler's wall to where the cable starts to bend: half the coupler, the plug and its boot."),
+              help="From the coupler's wall to the tie-down on the cable: half the coupler, the plug and its boot."),
         Param("open_w", "Coupler opening width", 13.3, 12, 15, 0.1, needs=f"exit={COUPLER}", advanced=True),
         Param("open_h", "Coupler opening height", 9.7, 9, 11, 0.1, needs=f"exit={COUPLER}", advanced=True),
-        Param("wall", lambda z: f"Wall thickness ({z.line:g} per line)", lines(lambda z: round(2.1 / z.line)),
+        Param("wall", lambda z: f"Wall thickness ({z.line:g} per line)", lines(lambda z: round(2.9 / z.line)),
               lines(lambda z: math.ceil(1.7 / z.line)), lines(lambda z: round(4 / z.line)), lambda z: z.line, advanced=True),
-        Param("floor", "Back thickness", layers(2.4), layers(1.6), layers(5), lambda z: z.layer, advanced=True),
-        Param("lid", "Lid thickness", layers(1.6), layers(1.2), layers(4), lambda z: z.layer, advanced=True),
+        Param("floor", "Back thickness", layers(3.2), layers(1.6), layers(5), lambda z: z.layer, advanced=True),
+        Param("lid", "Lid thickness", layers(2.4), layers(1.2), layers(4), lambda z: z.layer, advanced=True),
     ],
 )
 def build(p):
@@ -233,6 +364,8 @@ def pieces(p):
         if p.exit != COUPLER:
             raise ValueError("The coupler test needs Exit set to Coupler")
         return [Piece("Coupler test", coupler_test(p, s))]
+    if p.part == KNOCK_TEST:
+        return [Piece("Knockout test", knock_test(p, s))]
     if p.part == LID:
         return lid_pieces(p, s, p.lid + (CLIP_DEEP if p.clips else LIP - 0.3))
     box = box_part(p, s)
@@ -338,22 +471,31 @@ def entry(p, s, x):
 
 
 def knockout(p, s, x):
-    """The thin panel that closes a slot, halfway through the wall. Its top edge is free, to take hold of with pliers."""
+    """The thin panel that closes a slot, halfway through the wall. Its top edge is free, so it cuts out down both sides."""
     r, z = s["slot"] / 2 + 0.2, p.floor + TIE + s["slot"] / 2
     return (cq.Workplane("XZ", origin=(x, s["bottom"] - (p.wall - p.knock) / 2, 0)).moveTo(-r, s["rim"]).lineTo(-r, z)
             .threePointArc((0, z - r), (r, z)).lineTo(r, s["rim"]).close().extrude(p.knock))
 
 
-def tie_block(p, s, x):
-    """A block under the cable, and the tunnel through it for a small cable tie round both."""
-    y = s["bottom"] + 6
-    return (block(max(8, s["slot"] + 4), 8, TIE + 0.5, x, y, p.floor - 0.5).edges(">Z").chamfer(0.8),
-            block(max(8, s["slot"] + 4) + 2, 4.5, 2.4, x, y, p.floor + 0.6))
+def tie_block(p, s, x, deep):
+    """A block under the cable, and the U-shaped hole for a cable tie round both. The tie goes in from above on one side of
+    the cable and comes back up on the other, so there's no need to reach in from the side."""
+    y, reach, top = s["bottom"] + deep, tie_reach(s), p.floor + TIE
+    r = (reach ** 2 + TIE_DEEP ** 2) / (2 * TIE_DEEP)
+    ring = (cq.Workplane("XZ", origin=(x, y + TIE_HOLE / 2, top - TIE_DEEP + r)).circle(r + TIE_GAP / 2)
+            .circle(r - TIE_GAP / 2).extrude(TIE_HOLE))
+    return (block(2 * reach + 4.4, 8, TIE + 0.5, x, y, p.floor - 0.5),
+            ring.intersect(block(40, 8, TIE + 0.4, x, y, p.floor)))
 
 
-def on_side(s, q):
-    """Something drawn on the bottom edge at x, moved to the right side at y = x."""
-    return q.rotate((0, 0, 0), (0, 0, 1), 90).translate((s["half"] + s["bottom"], 0, 0))
+def on_wall(s, wall, q):
+    """Something drawn on the bottom edge at x, moved to another wall: at the same x on the top, or at y = x on a side."""
+    if wall == "bottom":
+        return q
+    if wall == "top":
+        return q.mirror("XZ").translate((0, s["top"] + s["bottom"], 0))
+    q = q.rotate((0, 0, 0), (0, 0, 1), 90).translate((s["half"] + s["bottom"], 0, 0))
+    return q if wall == "right" else q.mirror("YZ")
 
 
 def coupler_cuts(p, s):
@@ -371,7 +513,7 @@ def coupler_cuts(p, s):
 def coupler_braces(p, s):
     """The wall round the coupler has to be thin, so it's framed: a gusset down to the back on each side and a beam
     across the top, sloped underneath to print without supports."""
-    x, y, top, foot = s["x"], s["bottom"], s["tabs"], p.floor - 0.5
+    x, y, top, foot = s["x"], s["bottom"], s["brace"], p.floor - 0.5
 
     def side_on(pts, x0, x1):
         return cq.Workplane("YZ", origin=(x0, 0, 0)).polyline([(y + a, z) for a, z in pts]).close().extrude(x1 - x0)
@@ -414,6 +556,16 @@ def clip_window(p, s, side, y):
     return block(p.wall + 2, CLIP_W + 1, top - low, side * (s["half"] + p.wall / 2 + 0.95), y, low)
 
 
+def plug_tie(p, s):
+    """A post beside the cable, just before its plug in the coupler, so nothing in the coil can pull on the plug. A cable
+    tie goes under the cable, through the post, up behind it and back over the notch in its top. Beside the cable, not
+    under it, it's clear of the coil."""
+    r, z = p.cable / 2, s["coupler_z"]
+    x, y, top = s["x"] + r + 0.2, s["bottom"] + p.plug + 5.5, z + r + 1.5
+    post = block(5, 9, top - p.floor + 0.5, x + 2.5, y, p.floor - 0.5).edges("|Z").fillet(0.8)
+    return post.cut(block(7, 4.5, 2.4, x + 2.5, y, z - r - 3)).cut(block(7, 4.5, 3, x + 2.5, y, top - 1.5))
+
+
 def box_part(p, s):
     w, mid = p.wall, s["mid"]
     body = rounded(s["W"], s["H"], s["rim"], 0, mid, 0, CORNER).faces("<Z").edges().chamfer(nozzle().bevel)
@@ -446,26 +598,26 @@ def box_part(p, s):
         body = body.union(q)
 
     tunnels, slots, panels = [], [], []
-    for side, at in ways_in(p, s):
-        put = (lambda q: on_side(s, q)) if side else (lambda q: q)
-        x = s["half"] - 10 if side else math.inf
-        if math.hypot(x - p.straight / 2, abs(at) - s["slot"] / 2 - 2) > s["out"]:       # there's room beside the coil
-            tie, tunnel = tie_block(p, s, at)
-            body = body.union(put(tie))
-            tunnels.append(put(tunnel))
+    for wall, at, deep in tie_spots(p, s):
+        tie, tunnel = tie_block(p, s, at, deep)
+        body = body.union(on_wall(s, wall, tie))
+        tunnels.append(on_wall(s, wall, tunnel))
+    for wall, at in ways_in(p, s):
+        put = lambda q: on_wall(s, wall, q)
         slots.append(put(entry(p, s, at)))
         if p.knock:
             panels.append(put(knockout(p, s, at)))
-    # (cut after everything's added: the corner's two tie blocks run together, and the guides meet some of the pads)
+    # (cut after everything's added: a corner's two tie blocks can touch, and the guides meet some of the pads)
     for q in holes + tunnels + slots:
         body = body.cut(q)
     for q in panels:
         body = body.union(q)
     if p.exit == COUPLER:
-        for b in coupler_braces(p, s):
-            body = body.union(b)
-        for c in coupler_cuts(p, s):
-            body = body.cut(c)
+        o = by_origin(p, s)
+        for b in [*coupler_braces(p, o), plug_tie(p, o)]:
+            body = body.union(place(p, s, b))
+        for c in coupler_cuts(p, o):
+            body = body.cut(place(p, s, c))
     for side in (-1, 1):
         if not p.clips:
             body = body.cut(ridge(p, s, side, s["rim"] - LIP / 2, 0.1))
@@ -473,6 +625,22 @@ def box_part(p, s):
             body = body.cut(clip_window(p, s, side, y))
     # a notch in the top edge, to pry the lid off with a fingernail or a coin
     return body.cut(block(16, 2, 3, 0, s["top"] + w, s["rim"] - 1.4))
+
+
+def lid_ribs(p, s, t):
+    """A grid of ribs under the lid, no deeper than its lip, so they're clear of the coil; and clear of the clips'
+    springs and the gaps for the cables."""
+    deep, y0, y1 = LIP - 0.5, s["bottom"] + 1, s["top"] - 1
+    inner = s["x"] - s["slot"] / 2 - 4                              # between the cables
+    wide = s["half"] - 6 if p.inside - LIP >= TIE + s["slot"] else inner        # or over them, where it's deep enough
+    out = []
+    n = max(2, round(2 * inner / 35) + 1)
+    for i in range(n):
+        out.append(block(t, y1 - y0, deep + 0.3, -inner + 2 * inner * i / (n - 1), s["mid"], p.lid - 0.3))
+    n = max(1, round((y1 - y0) / 35) - 1)
+    for i in range(n):
+        out.append(block(2 * wide, t, deep + 0.3, 0, y0 + (y1 - y0) * (i + 1) / (n + 1), p.lid - 0.3))
+    return out
 
 
 def lid_part(p, s):
@@ -483,19 +651,47 @@ def lid_part(p, s):
     lip = rounded(a, b, LIP, 0, s["mid"], p.lid - 0.3, r).cut(
         rounded(a - 2 * t, b - 2 * t, LIP + 1, 0, s["mid"], p.lid - 0.5, r - t))
     body = body.union(lip)
+    for q in lid_ribs(p, s, t):
+        body = body.union(q)
     for side in (-1, 1):
         if not p.clips:
             body = body.union(ridge(p, s, side, p.lid + LIP / 2, 0))
         for y in s["clip"]["ys"] if p.clips else ():            # in place of that length of lip
             body = body.cut(block(2 * t + 3, s["clip"]["span"] + 1, LIP + 1, side * s["half"], y, p.lid)).union(clip(p, s, side, y))
-    for x in [at for side, at in ways_in(p, s) if not side]:       # room for the cables, whichever way round it goes on
-        for at, y in ((-x, s["bottom"]), (x, s["top"])):
-            body = body.cut(block(s["slot"] + 4, 2 * t + 3, LIP + 1, at, y, p.lid))
+    # room for the cables, whichever way round it goes on
+    for x, y in {(k * at, s[edge]) for wall, at in ways_in(p, s) if wall in ("bottom", "top")
+                 for k, edge in ((-1, wall), (1, "top" if wall == "bottom" else "bottom"))}:
+        body = body.cut(block(s["slot"] + 4, 2 * t + 3, LIP + 1, x, y, p.lid))
     return body
 
 
 def coupler_test(p, s):
     """The corner of the box with the coupler in it, braces and all, up to where the lid starts."""
+    p = SimpleNamespace(**{**vars(p), "coupler_at": "Bottom, right"})
+    s = size(p)
     x0, x1 = s["x"] - FLANGE / 2 - p.wall, s["half"] + p.wall
     part = box_part(p, s).intersect(block(x1 - x0, 14 + p.wall, s["tabs"], (x0 + x1) / 2, s["bottom"] + 7 - p.wall / 2, 0))
     return cq.Workplane("XY").add(max(part.solids().vals(), key=lambda v: v.Volume())).translate((-s["x"], -s["bottom"], 0))
+
+
+def knock_sizes():
+    """The thicknesses on the knockout test, in whole lines: about 0.4, 0.8 and 1.3 mm."""
+    line = nozzle().line
+    return sorted({round(max(1, round(mm / line)) * line, 2) for mm in (0.42, 0.84, 1.26)})
+
+
+def knock_test(p, s):
+    """A short piece of the box's wall, full height and on some of its back, with a knockout of each thickness, thinnest on
+    the left and each marked with its size."""
+    sizes, pitch, deep = knock_sizes(), max(s["slot"] + 10, 16), 16
+    s = {**s, "bottom": 0}
+    wide = pitch * len(sizes)
+    body = block(wide, deep + p.wall, p.floor, 0, (deep - p.wall) / 2, 0).union(block(wide, p.wall, s["rim"], 0, -p.wall / 2, 0))
+    body = body.faces("<Z").edges().chamfer(nozzle().bevel)
+    spots = [(pitch * (i - (len(sizes) - 1) / 2), k) for i, k in enumerate(sizes)]
+    for x, k in spots:
+        mark = fitted_text(f"{k:g}", pitch - 3, 6, 6, 1.6, FONTS[0], p.floor - 0.6, deep / 2)
+        body = body.cut(entry(p, s, x)).cut(mark.translate((x, 0, 0)))
+    for x, k in spots:
+        body = body.union(knockout(SimpleNamespace(**{**vars(p), "knock": k}), s, x))
+    return body

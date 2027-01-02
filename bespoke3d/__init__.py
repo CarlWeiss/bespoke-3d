@@ -307,6 +307,12 @@ class Design:
     mesh: Callable | None = None
     # Bambu settings for this model only, e.g. {"seam_position": "back"}, or fn(p) -> dict when they follow the settings
     slicer: dict | Callable | None = None
+    # optional fn(p) -> places to put something by clicking the model in the viewer (or None): {"what": "coupler",
+    # "spots": [{"label", "at": [x, y, z], "normal", "set": {setting: value}, "on": it's here now}], "remove": {setting: value}}
+    spots: Callable | None = None
+    # optional fn(p) -> the shape the stress tests are run on, for a design with loose pieces (a cap, a saucer): nothing
+    # holds those, so the tests need the main one on its own, where the viewer shows it (None: the whole build)
+    tested: Callable | None = None
     upside_down: bool = False  # prints upside down: the viewer starts with it turned over, as it is used
     easy: bool = True          # listed under "Other things" in Easy mode (False: a test piece, Advanced only)
     pack: str = ""             # the pack it comes from ("": the core designs)
@@ -370,14 +376,15 @@ def design(title: str, params: list | None = None, study: Study | None = None,
            studies: list | None = None, description: str = "", adjust: Callable | None = None,
            inside: dict | None = None, section: str = "", upside_down: bool = False,
            pieces: Callable | None = None, mesh: bool = False,
-           slicer: dict | Callable | None = None, easy: bool = True):
+           slicer: dict | Callable | None = None, easy: bool = True, spots: Callable | None = None,
+           tested: Callable | None = None):
     """Register a design (mesh=True: fn returns meshes, as bespoke3d.imports.edited does). Give one `study`, or several `studies` (stress scenarios)."""
     def wrap(fn):
         sts = list(studies or ([study] if study else []))
         _pending.append(Design(id="", title=title, params=params or [], build=None if mesh else fn, studies=sts,
                                description=description or (fn.__doc__ or "").strip(), adjust=adjust,
                                inside=inside, section=section, upside_down=upside_down, pieces=pieces,
-                               mesh=fn if mesh else None, slicer=slicer, easy=easy))
+                               mesh=fn if mesh else None, slicer=slicer, easy=easy, spots=spots, tested=tested))
         return fn
     return wrap
 
@@ -504,8 +511,9 @@ def lowest_faces_facing(direction: Sequence[float] = (0, 0, 1), z_min: float = 0
     return pick
 
 
-def build_shape(d: Design, values: dict | None) -> cq.Workplane:
-    shape = d.build(d.resolve(values))
+def build_shape(d: Design, values: dict | None, testing: bool = False) -> cq.Workplane:
+    """The design's shape (testing: what its stress tests are run on)."""
+    shape = (testing and d.tested or d.build)(d.resolve(values))
     if isinstance(shape, cq.Shape):
         shape = cq.Workplane("XY").add(shape)
     return shape

@@ -54,7 +54,17 @@ def _find(kind: str, name: str) -> tuple[Path, bool]:
 
 def _flat(kind: str, name: str) -> dict:
     """A preset with everything it inherits filled in."""
-    f, user = _find(kind, name)
+    try:
+        f, user = _find(kind, name)
+    except FileNotFoundError:
+        # one that came with a project, "My PLA(box.3mf)", is only in that project: use the preset it's a copy of
+        near = [name[:i].rstrip() for i, c in enumerate(name) if c == "("] if name.endswith(".3mf)") else []
+        for original in reversed(near):
+            try:
+                return _flat(kind, original)
+            except FileNotFoundError:
+                pass
+        raise
     d = json.loads(f.read_text(encoding="utf-8"))
     out = _flat(kind, d["inherits"]) if d.get("inherits") else {}
     for inc in d.get("include", []):

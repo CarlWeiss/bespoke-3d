@@ -7,6 +7,16 @@
     "blurb": "A round cup with grooves, for pens, brushes and tools.",
     "order": 1
   },
+  "Pen holder with a glued-in lid": {
+    "params": {
+      "shape": "Round",
+      "cap": 1,
+      "cap_fit": "Inside, flush",
+      "cap_hole": 45,
+      "cap_gap": 0.1
+    },
+    "saved": "2027-01-01 12:00"
+  },
   "Pantry bin": {
     "params": {
       "shape": "Rectangular",

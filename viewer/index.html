@@ -90,6 +90,7 @@
   .lrow.cells.fixed .cell:first-child { grid-column: 1 / 3; }
   .lrow.cells .pick { grid-column: 1 / 4; }
   #stage.picking canvas { cursor: crosshair; }
+  #stage.on-spot canvas { cursor: pointer; }
   #stage.stale canvas { opacity: .4; transition: opacity .2s .5s; }     /* faded when a build takes a while */
   details.adv { margin: 8px 0; border-top: 1px solid var(--line); padding-top: 6px; }
   details.adv summary { cursor: pointer; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 4px 0; }
@@ -139,7 +140,8 @@
           border-radius: 8px; background: rgba(21,23,28,.8); border: 1px solid var(--line); font-size: 12px; }
   #keys label { display: flex; gap: 6px; align-items: center; cursor: pointer; color: #b8bcc6; }
   #extras { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; }
-  #extras .btn { padding: 3px 8px; font-size: 12px; }
+  #placing { display: flex; gap: 6px; } #placing[hidden] { display: none; } #placing .btn:first-child { flex: 1; }
+  #extras .btn, #placing .btn { padding: 3px 8px; font-size: 12px; }
   .obj { display: grid; grid-template-columns: repeat(4, 50px) 18px; gap: 3px; align-items: end; }
   .obj .name { grid-column: 1 / -2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b8bcc6; }
   #keys .obj label { flex-direction: column; align-items: stretch; gap: 1px; font-size: 10.5px; color: var(--muted); cursor: default; }
@@ -366,6 +368,10 @@
     <label><input type="checkbox" id="k-spin"> Auto-rotate</label>
     <label><input type="checkbox" id="k-wire"> Wireframe</label>
     <label><input type="checkbox" id="k-grid" checked> Grid</label>
+    <div id="placing" hidden>
+      <button type="button" class="btn ghost" id="spot-go"></button>
+      <button type="button" class="btn ghost" id="spot-off" hidden>Remove</button>
+    </div>
     <div id="extras" title="Something to see with the model, such as the thing it's made to hold. View only: never sent to the slicer.">
       <button type="button" class="btn ghost" id="obj-add">＋ Add object</button>
       <input type="file" id="obj-file" accept=".stl" hidden>
@@ -695,6 +701,60 @@ renderer.domElement.addEventListener('pointerup', e => {
   const face = [['left', 'right'], ['front', 'back'], ['bottom', 'top']][k][dir[k] > 0 ? 1 : 0];
   const done = pick; endPick('Placed');
   done([face, ...at.filter((_, j) => j !== k).map(v => String(Math.round(v * 100) / 100))]);
+});
+
+// put something (a coupler, say) at one of the spots its design offers, by clicking the model: see Design.spots
+const dots = new THREE.Group(); model.add(dots);
+const DOT = 0xff9a3c, DOT_HERE = 0x5fd068, DOT_OVER = 0xffffff, REACH = 36;     // REACH: how near a click counts, in pixels
+let spotInfo = null, spotting = false;
+function showSpots(info) {
+  endSpots(); spotInfo = info || null;
+  const here = spotInfo?.spots.some(s => s.on);
+  $('placing').hidden = !spotInfo; $('spot-off').hidden = !here;
+  if (spotInfo) $('spot-go').textContent = here ? `Move ${spotInfo.what}` : `＋ Add ${spotInfo.what}`;
+}
+function startSpots() {
+  if (!spotInfo || !isPlain()) return;
+  if (pick) endPick();
+  const r = mesh.geometry.boundingSphere.radius * 0.045;
+  for (const s of spotInfo.spots) {
+    // (drawn over everything, so the ones round the back show too)
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), new THREE.MeshBasicMaterial({ color: s.on ? DOT_HERE : DOT, depthTest: false, transparent: true, opacity: 0.9 }));
+    dot.position.copy(toThree(...s.at).add(offset)).addScaledVector(toThree(...s.normal), r); dot.renderOrder = 10; dot.userData = s; dots.add(dot);
+  }
+  spotting = true; $('spot-go').textContent = 'Cancel'; toast(`Click a dot to put the ${spotInfo.what} there (Esc cancels)`, 0);
+}
+function endSpots(msg) {
+  if (!spotting) return;
+  spotting = false; dots.children.forEach(d => { d.geometry.dispose(); d.material.dispose(); }); dots.clear();
+  $('stage').classList.remove('on-spot'); if (msg) toast(msg, 1500);
+}
+const cancelSpots = () => { if (spotting) { endSpots('Cancelled'); showSpots(spotInfo); } };
+function dotAt(e) {
+  const b = renderer.domElement.getBoundingClientRect(); let best = null, near = REACH;
+  for (const d of dots.children) {
+    const v = d.getWorldPosition(new THREE.Vector3()).project(camera);
+    const far = Math.hypot((v.x + 1) / 2 * b.width + b.left - e.clientX, (1 - v.y) / 2 * b.height + b.top - e.clientY);
+    if (v.z < 1 && far < near) { near = far; best = d; }
+  }
+  return best;
+}
+function setSpot(set, msg) { endSpots(); Object.assign(values, structuredClone(set)); renderParams(cur); toast(msg, 1500); scheduleBuild(0); }
+$('spot-go').onclick = () => spotting ? cancelSpots() : startSpots();
+$('spot-off').onclick = () => { const info = spotInfo; setSpot(info.remove, `Removed the ${info.what}`); };
+addEventListener('keydown', e => { if (e.key === 'Escape') cancelSpots(); });
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!spotting) return;
+  const over = dotAt(e);
+  for (const d of dots.children) d.material.color.setHex(d === over ? DOT_OVER : d.userData.on ? DOT_HERE : DOT);
+  $('stage').classList.toggle('on-spot', !!over);
+  toast(over ? over.userData.label + (over.userData.on ? ' (it\'s here now)' : '') : `Click a dot to put the ${spotInfo.what} there (Esc cancels)`, 0);
+});
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!spotting || !pressed || Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > 4) return;     // a drag turns the view
+  const s = dotAt(e)?.userData;
+  if (s?.on) cancelSpots();
+  else if (s) setSpot(s.set, s.label);
 });
 
 // outline one part of an imported file
@@ -1182,7 +1242,7 @@ function scheduleBuild(ms = 350, reframe = false) {
 let building = null, waiting = null;      // the build that's running, and the one to do after it: {id, reframe}
 const stale = on => $('stage').classList.toggle('stale', on);     // the model shown isn't these settings yet
 async function rebuild(reframe) {
-  if (pick) endPick(); showPart(-1);
+  if (pick) endPick(); showSpots(null); showPart(-1);
   const seq = ++buildSeq, id = cur.id; toast('Building…', 0); stale(true);
   setTimeout(() => { if (building && seq === buildSeq) toast('Building… still showing the last one', 0); }, 1500);
   if (building?.id === id) { waiting = { id, reframe: reframe || building.reframe || waiting?.reframe }; return; }
@@ -1201,7 +1261,7 @@ async function rebuild(reframe) {
     loader.load(meta.stl, geom => {
       if (seq !== buildSeq) return;
       geom.rotateX(-Math.PI / 2);
-      setMesh(geom, plainMat, reframe); setPieces(meta.pieces); drawMarkers(scenarioMarkers(meta));
+      setMesh(geom, plainMat, reframe); setPieces(meta.pieces); drawMarkers(scenarioMarkers(meta)); showSpots(meta.spots);
       $('legend').style.display = 'none'; $('result').style.display = 'none'; activeRun = null; markActiveRun();
       stale(false); toast(`Built in ${meta.build_seconds}s`);
     }, undefined, () => seq === buildSeq && toast('⚠ The model could not be loaded: reload the page', 0));

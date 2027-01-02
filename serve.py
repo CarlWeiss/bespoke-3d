@@ -129,13 +129,14 @@ def build(design_id: str, params: dict) -> dict:
                 write_3mf(CACHE_DIR / f"{key}.3mf", [Piece(d.title, solid)])
         size = exact_size(solid)
         volume_cm3 = solid.Volume() / 1000
+        tested = build_shape(d, params, testing=True) if d.tested else shape
         meta = {
             "design": design_id, "key": key, "params": vars(d.resolve(params)),
             "stl": f"cache/{stl.name}", "pieces": pieces_info, "size_mm": [round(s, 1) for s in size],
             "volume_cm3": round(volume_cm3, 1),
             "area_cm2": round(solid.Area() / 100, 1),
             "grams": {m: round(volume_cm3 * v["density"], 0) for m, v in MATERIALS.items()},
-            "markers": [study_markers(d, shape, i, d.resolve(params)) for i in range(len(d.studies))],
+            "markers": [study_markers(d, tested, i, d.resolve(params)) for i in range(len(d.studies))],
             "build_seconds": round(time.time() - t0, 2), "piece_sizes": piece_sizes,
         }
         meta_path.write_text(json.dumps(meta))
@@ -177,8 +178,10 @@ def build_import(d, params, key, stl, t0) -> dict:
 
 
 def with_checks(d, params, meta: dict) -> dict:
-    """Print checks, worked out on every request (not cached): the printer can change."""
-    checks = [{"level": "warn", "text": n} for n in d.resolve(params).notes]
+    """Print checks, worked out on every request (not cached): the printer can change. And where things can be put by
+    clicking the model."""
+    p = d.resolve(params)
+    checks = [{"level": "warn", "text": n} for n in p.notes]
     bed = get_setup()["bed_mm"]
     plate = " x ".join(f"{b:g}" for b in bed) + " mm"
     # pieces printed apart are checked one by one, as they're laid out for printing
@@ -191,7 +194,7 @@ def with_checks(d, params, meta: dict) -> dict:
             what = f"The {name.lower()} is bigger" if name else "Bigger"
             checks.append({"level": "warn", "bed": True, "text": f"{what} than the {plate} printer the way it's built "
                            f"({' x '.join(f'{s:g}' for s in size)} mm): it only fits turned on its side or corner"})
-    return {**meta, "checks": checks}
+    return {**meta, "checks": checks, "spots": d.spots(p) if d.spots else None}
 
 
 def start_fea(body: dict) -> str:

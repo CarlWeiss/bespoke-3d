@@ -1,4 +1,6 @@
 """The fiber slack box: whole parts, a lid that fits, room for the coil and the coupler.  python -m unittest"""
+import json
+import math
 import unittest
 from unittest.mock import patch
 
@@ -108,7 +110,7 @@ class SlackBox(unittest.TestCase):
             run = cq.Workplane("XZ", origin=(x, -5, z)).circle(r).extrude(-s["bottom"] + 10)
             for part in out.values():
                 self.assertFalse(run.intersect(part.shape).solids().vals(), (x, part.name))
-        ways = [at for side, at in self.box.build.__globals__["ways_in"](p, s) if side]
+        ways = [at for wall, at in self.box.build.__globals__["ways_in"](p, s) if wall == "right"]
         self.assertEqual(len(ways), 2)
         for y in ways:                      # in from the right, under the lid's clips
             run = cq.Workplane("YZ", origin=(p.straight / 2 + 10, y, z)).circle(r).extrude(s["half"] + 10 - p.straight / 2)
@@ -121,27 +123,50 @@ class SlackBox(unittest.TestCase):
 
     def test_knockouts(self):
         """Every way in is closed by a thin panel that fills its slot, free along its top edge."""
-        self.assertEqual(self.box.slicer_for({}), {"detect_thin_wall": "1"})
+        self.assertEqual(self.box.slicer_for({}), {"wall_generator": "arachne"})
         self.assertEqual(self.box.slicer_for({"knock": 0}), {})
         for nozzle in NOZZLES:
             self.setup_["nozzle"] = nozzle
-            for exit, count in ((PLAIN, 4), (COUPLER, 2)):
+            for exit, count in ((PLAIN, {"bottom": 2, "right": 2}), (COUPLER, {"bottom": 1, "right": 1, "top": 2, "left": 2})):
                 with self.subTest(nozzle=nozzle, exit=exit):
                     p = self.box.resolve({"exit": exit, "part": "Box"})
                     shut, open_ = (build_shape(self.box, {"exit": exit, "part": "Box", "knock": k}) for k in (p.knock, 0))
                     s = self.size(p)
                     panels = shut.cut(open_).solids().vals()
-                    self.assertEqual(len(panels), count)
-                    self.assertLess(p.knock, 0.9)
+                    walls = []
+                    self.assertLess(p.knock, 0.9)                       # breaks out, or cuts with a utility knife
                     for v in panels:
                         b = v.BoundingBox()
                         thin, wide = sorted((b.xlen, b.ylen))
                         self.assertAlmostEqual(thin, p.knock, 2)
                         self.assertAlmostEqual(b.zmax, s["rim"], 2)
                         self.assertAlmostEqual(wide, s["slot"], 1)
-                        self.assertTrue(b.ymax < s["bottom"] or b.xmin > s["half"])      # along the bottom or the right
+                        walls += [w for w, on in (("bottom", b.ymax < s["bottom"]), ("top", b.ymin > s["top"]),
+                                                  ("right", b.xmin > s["half"]), ("left", b.xmax < -s["half"])) if on]
+                    self.assertEqual({w: walls.count(w) for w in walls}, count)
+                    self.assertEqual(len(walls), len(panels))
         self.setup_["nozzle"] = 0.4
         self.assertEqual(len(self.box.build.__globals__["ways_in"](p := self.box.resolve({"inside": 14}), self.size(p))), 2)
+
+    def test_knockout_test_piece(self):
+        """A small piece with one closed slot of each thickness, the default among them."""
+        part = "Knockout test"
+        self.assertEqual(self.box.slicer_for({"part": part, "knock": 0}), {"wall_generator": "arachne"})
+        for nozzle, count in ((0.2, 3), (0.4, 3), (0.6, 2), (0.8, 2)):
+            self.setup_["nozzle"] = nozzle
+            for v in ({}, {"cable": 6, "wall": 4}, {"cable": 0.9, "exit": COUPLER}):
+                with self.subTest(nozzle=nozzle, **v):
+                    p, s, out = self.parts(part=part, **v)
+                    shape, sizes = out[part].shape, self.box.build.__globals__["knock_sizes"]()
+                    self.assertEqual(len(sizes), count)
+                    self.assertIn(self.box.resolve({}).knock, sizes)
+                    b = shape.val().BoundingBox()
+                    self.assertLess(b.xlen, 50)
+                    pitch = b.xlen / count
+                    for i, k in enumerate(sizes):       # how much plastic there is through the middle of each slot
+                        x = b.xmin + pitch * (i + 0.5)
+                        probe = cq.Workplane("XY").box(1, 20, 1).translate((x, -p.wall / 2, s["rim"] - 3))
+                        self.assertAlmostEqual(sum(q.Volume() for q in probe.intersect(shape).solids().vals()), k, 2)
 
     def test_slots(self):
         """A screw fits anywhere along its slot, up and down for one pair and left to right for the other, and its head
@@ -170,9 +195,10 @@ class SlackBox(unittest.TestCase):
                 self.assertLess(sum(v.Volume() for v in turned.intersect(box).solids().vals()), 0.01)
                 caught = turned.translate((0, 0, 1)).intersect(box).solids().size()
                 self.assertEqual(caught, 2 * len(s["clip"]["ys"]))
-                for x in [at for side, at in self.box.build.__globals__["ways_in"](p, s) if not side]:           # the cable still has its gap
-                    cable = cq.Workplane("XZ", origin=(x, s["bottom"] + 8, s["rim"] - 2)).circle(p.cable / 2).extrude(12)
-                    self.assertFalse(cable.intersect(turned).solids().vals())
+                for wall, x in self.box.build.__globals__["ways_in"](p, s):           # the cable still has its gap
+                    if wall in ("bottom", "top"):
+                        cable = cq.Workplane("XZ", origin=(x, s[wall] + 6, s["rim"] - 2)).circle(p.cable / 2).extrude(12)
+                        self.assertFalse(cable.intersect(turned).solids().vals(), (wall, x))
 
     def test_coupler_and_plug_fit(self):
         for slack in (1, 5, 30):
@@ -184,6 +210,128 @@ class SlackBox(unittest.TestCase):
                 self.assertFalse(body.union(boot).intersect(part.shape).solids().vals(), (slack, part.name))
             self.assertGreaterEqual(-s["bottom"], 65 - 1e-6)
 
+    def test_tie_down_before_the_coupler(self):
+        """The cable runs straight past the post to its plug, and a cable tie can go round both."""
+        for v in ({}, {"bend": 50, "cable": 4}, {"cable": 6, "slack": 10}, {"slack": 1, "cable": 0.9, "bend": 10}):
+            with self.subTest(**v):
+                p, s, out = self.check(exit=COUPLER, **v)
+                box, r, x, y = out["Box"].shape, p.cable / 2, s["x"], s["bottom"] + p.plug + 5.5
+                self.assertLessEqual(y + 4.5, 0.01)              # before the cable starts to bend
+                run = cq.Workplane("XZ", origin=(x, 0, s["coupler_z"])).circle(r).extrude(-s["bottom"] - 40)
+                block = lambda x0, x1, z0, z1: cq.Workplane("XY").box(x1 - x0, 3.6, z1 - z0).translate(
+                    ((x0 + x1) / 2, y, (z0 + z1) / 2))
+                low, high = s["coupler_z"] - r - 2.8, s["coupler_z"] + r + 0.1
+                tie = [block(x - r - 1.6, x + r + 6.9, low, low + 1.4), block(x - r - 1.6, x + r + 6.9, high, high + 1.4),
+                       block(x + r + 5.4, x + r + 6.9, low, high + 1.4), block(x - r - 1.6, x - r - 0.1, low, high + 1.4)]
+                for part in out.values():
+                    for q in (run, *tie):
+                        self.assertFalse(q.intersect(part.shape).solids().vals(), part.name)
+                held = block(x + r + 1, x + r + 4, low + 2, high - 1).intersect(box)
+                self.assertGreater(sum(v.Volume() for v in held.solids().vals()), 1)      # the post is inside the loop
+
+    def check_ties(self, **v):
+        """A 3.6 mm cable tie goes down one side of each cable, under it and up the other side, with plastic to pull on."""
+        g = self.box.build.__globals__
+        p, s, out = self.check(**v)
+        reach, top = g["tie_reach"](s), p.floor + 5
+        r = (reach ** 2 + 3.5 ** 2) / 7
+        for wall, at, deep in g["tie_spots"](p, s):
+            put = lambda q: g["on_wall"](s, wall, q)
+            y = s["bottom"] + deep
+            tie = cq.Workplane("XZ", origin=(at, y + 1.8, top - 3.5 + r)).circle(r + 0.65).circle(r - 0.65).extrude(3.6)
+            for k in (-1, 1):                                # its ends, straight up out of the box to thread it
+                tie = tie.union(cq.Workplane("XY").box(1.3, 3.6, 40, centered=(True, True, False)).translate((at + k * reach, y, top + 0.3)))
+            self.assertLess(sum(q.Volume() for q in put(tie).intersect(out["Box"].shape).solids().vals()), 0.01, (wall, at))
+            loop = cq.Workplane("XZ", origin=(at, y + 1.8, top - 3.5 + r)).circle(r - 0.65).extrude(3.6)
+            held = put(loop).intersect(out["Box"].shape).solids().vals()
+            self.assertGreater(sum(q.Volume() for q in held), 20, (wall, at))
+            cable = cq.Workplane("XZ", origin=(at, y + 4, top + p.cable / 2 + 0.01)).circle(p.cable / 2).extrude(8)
+            self.assertFalse(put(cable).intersect(out["Box"].shape).solids().vals(), (wall, at))
+        return len(g["ways_in"](p, s)) - len(g["tie_spots"](p, s))
+
+    def test_ties_plain(self):
+        for v in ({}, {"bend": 50, "cable": 4}, {"cable": 6, "slack": 10}, {"cable": 0.9, "slack": 5}):
+            with self.subTest(**v):
+                self.assertEqual(self.check_ties(**v), 0)
+        self.check_ties(slack=1, cable=0.9, bend=10)
+
+    def test_ties_with_a_coupler(self):
+        for at in ("Bottom, right", "Right side, upper", "Top, left", "Left side, lower"):
+            with self.subTest(at=at):
+                self.assertEqual(self.check_ties(exit=COUPLER, bend=50, cable=4, coupler_at=at), 0)
+
+    def test_ties_with_a_coupler_other_sizes(self):
+        for at, v in (("Bottom, right", {}), ("Left side, upper", {}), ("Top, right", {"cable": 6, "slack": 10})):
+            with self.subTest(at=at, **v):
+                self.assertEqual(self.check_ties(exit=COUPLER, coupler_at=at, **v), 0)
+
+    def check_place(self, name, **v):
+        """The coupler at `name`: its plug, the cable tie, the coil and a cable in by the knockout all have a clear way."""
+        g = self.box.build.__globals__
+        p, s, out = self.check(exit=COUPLER, coupler_at=name, **v)
+        put, z, r = (lambda q: g["place"](p, s, q)), s["coupler_z"], p.cable / 2
+        box = lambda x0, x1, y0, y1, z0, z1: cq.Workplane("XY").box(x1 - x0, y1 - y0, z1 - z0).translate(
+            ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+        reach = p.plug + 10
+        ways = [put(box(-6.55, 6.55, -12, 40, z - 4.75, z + 4.75)), put(box(-2.5, 2.5, 39, 64.5, z - 2.5, z + 2.5)),
+                put(cq.Workplane("XZ", origin=(0, 40, z)).circle(r).extrude(40 - reach))]
+        y, low, high = p.plug + 5.5, z - r - 2.8, z + r + 0.1
+        ways += [put(box(a, b, y - 1.8, y + 1.8, c, d)) for a, b, c, d in (
+            (-r - 1.6, r + 6.9, low, low + 1.4), (-r - 1.6, r + 6.9, high, high + 1.4),
+            (r + 5.4, r + 6.9, low, high + 1.4), (-r - 1.6, -r - 0.1, low, high + 1.4))]
+        self.assertEqual(len(g["feeds"](p, s)), 3, name)         # one by each of the other corners
+        self.assertEqual(len(g["ways_in"](p, s)), 6, name)
+        zc = p.floor + 5 + r + 0.3
+        for wall, at in g["ways_in"](p, s):      # from just inside the wall to level with the coil
+            side = wall in ("left", "right")
+            face = {"right": s["half"], "left": -s["half"]}.get(wall) or s[wall]
+            deep = (abs(face) - p.straight / 2 - 10 if side else abs(face) - 5) - 0.1
+            mid = math.copysign(abs(face) - 0.1 - deep / 2, face)
+            run = cq.Workplane("XY").circle(r).extrude(deep, both=False).translate((0, 0, -deep / 2))
+            run = run.rotate((0, 0, 0), (0, 1, 0) if side else (1, 0, 0), 90)
+            ways.append(run.translate((mid, at, zc) if side else (at, mid, zc)))
+        mid = p.bend + s["band"] - r - 0.1
+        ring = cq.Workplane("XY").slot2D(p.straight + 2 * mid, 2 * mid).slot2D(p.straight + 2 * p.bend + 0.2, 2 * p.bend + 0.2)
+        ways.append(ring.extrude(3).translate((0, 0, p.floor + 0.1)))
+        for part in out.values():
+            for i, q in enumerate(ways):
+                self.assertLess(sum(v.Volume() for v in q.intersect(part.shape).solids().vals()), 1 if i == len(ways) - 1 else 0.01,
+                                (name, part.name, i))
+        # the opening is there, right through the wall, and the lid still goes on either way round and catches
+        a, b = put((0, 1, z)), put((0, -p.wall - 1, z))
+        spot = next(q for q in g["places"](p)["spots"] if q["on"])
+        self.assertEqual((spot["label"], len(g["places"](p)["spots"])), (name, 8))
+        self.assertAlmostEqual(math.dist(spot["at"], b), 1, 1)
+        turned = out["Lid"].shape.rotate((0, s["mid"], 0), (0, s["mid"], 1), 180)
+        self.assertLess(sum(v.Volume() for v in turned.intersect(out["Box"].shape).solids().vals()), 0.01)
+        for lid in (out["Lid"].shape, turned):
+            self.assertEqual(lid.translate((0, 0, 1)).intersect(out["Box"].shape).solids().size(), 2 * len(s["clip"]["ys"]))
+
+    def check_wall(self, wall):
+        for name in [n for n in self.box.build.__globals__["PLACES"] if n.startswith(wall)]:
+            for v in ({}, {"bend": 50, "cable": 4}, {"slack": 1, "cable": 0.9, "bend": 12}, {"cable": 6, "slack": 10}):
+                with self.subTest(name=name, **v):
+                    self.check_place(name, **v)
+
+    def test_coupler_along_the_bottom(self):
+        self.check_wall("Bottom")
+
+    def test_coupler_up_the_right(self):
+        self.check_wall("Right")
+
+    def test_coupler_along_the_top(self):
+        self.check_wall("Top")
+
+    def test_coupler_up_the_left(self):
+        self.check_wall("Left")
+
+    def test_coupler_spots_only_where_it_shows(self):
+        spots = self.box.spots
+        self.assertFalse(any(q["on"] for q in spots(self.box.resolve({}))["spots"]))
+        self.assertIsNone(spots(self.box.resolve({"part": "Lid"})))
+        names = {json.dumps(q["at"]) for q in spots(self.box.resolve({"part": "Box"}))["spots"]}
+        self.assertEqual(len(names), 8)
+
     def test_coupler_test_piece(self):
         _, _, out = self.parts(exit=COUPLER, part="Coupler test")
         self.assertLess(out["Coupler test"].shape.val().Volume(), 8000)
@@ -193,8 +341,8 @@ class SlackBox(unittest.TestCase):
     def test_stress_test_finds_the_coupler(self):
         for nozzle in NOZZLES:
             self.setup_["nozzle"] = nozzle
-            for part in ("Box", "Coupler test"):
-                values = {"exit": COUPLER, "part": part}
+            for part, at in (("Box", "Bottom, right"), ("Box", "Bottom, left"), ("Coupler test", "Top, left")):
+                values = {"exit": COUPLER, "part": part, "coupler_at": at}
                 shape = build_shape(self.box, values)
                 self.assertEqual(len(select_faces(shape, self.box.study.loads[0].faces, self.box.resolve(values))), 1)
 

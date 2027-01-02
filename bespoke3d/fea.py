@@ -125,7 +125,7 @@ def run(design_id: str, params: dict, material: str, kg: float, quality: str, ou
     load_n = kg * G
 
     progress(5, "Building shape")
-    shape = build_shape(d, params)
+    shape = build_shape(d, params, testing=True)
     tagged = {"fixed": [f for s in st.fixed for f in select_faces(shape, s, pv)]}
     for i, l in enumerate(st.loads):
         tagged[f"load{i}"] = select_faces(shape, l.faces, pv)

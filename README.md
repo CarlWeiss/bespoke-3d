@@ -34,7 +34,7 @@ checks. Bring your favorite model.
 - **Made to measure.** Measure what a container holds or the space it goes in, and it's sized to fit: round
   cups and pots, square boxes, bins and trays.
 - **Features you switch on.** Grooves, windows, a front scoop, a pull handle, a label holder, a drip saucer,
-  a self-watering insert, fuzzy skin, vase mode, stacking.
+  a self-watering insert, a cap, fuzzy skin, vase mode, stacking.
 - **Collections.** Pieces that share one style (corners, walls, grooves, windows). Change the style once and
   every piece follows.
 - **Your own models.** Import an STL or 3MF (Bambu Studio and PrusaSlicer projects included) to resize, turn,
@@ -106,7 +106,8 @@ Packs add designs, starting points and ready-made models alongside the built-in 
 **Settings**.
 
 - **Experimental** (`packs/experimental`): print-fit tests and early example models. Off to start with.
-- **Cable organizers** (`packs/cable_organizers`): a cable ring (a telco D-ring, closed or open, or a J-hook) and a
+- **Cable organizers** (`packs/cable_organizers`): a cable ring (a telco D-ring, closed or open, or a J-hook, on one
+  or two screws) and a
   fiber slack box with an optional SC / duplex LC coupler. Off to start with.
 - **Your things** (`packs/personal`): everything you save, your collections and the models you import, plus
   any designs of your own. It's always on, and git leaves it out, so your things stay on your computer.
